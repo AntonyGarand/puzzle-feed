@@ -87,7 +87,7 @@ export const pegs: PuzzleDef = {
       const tg = new Set(targets().map((j) => j.to));
       cells.forEach((el, i) => {
         if (!holes[i]) return;
-        el.className = `cell hole${peg[i] ? ' has' : ''}${i === sel ? ' sel' : ''}${tg.has(i) ? ' hint' : ''}${i === goal ? ' goal' : ''}`;
+        el.className = `cell hole${peg[i] ? ' has' : ''}${i === sel ? ' sel' : ''}${tg.has(i) ? ' hint' : ''}${i === goal ? ' target' : ''}`;
         el.setAttribute(
           'aria-label',
           peg[i] ? L('peg', 'bille') : tg.has(i) ? L('landing hole', 'trou d’arrivée') : L('empty hole', 'trou vide'),
@@ -100,7 +100,7 @@ export const pegs: PuzzleDef = {
           stuck
             ? L(' · no jumps left · undo', ' · plus aucun saut · annulez')
             : goal >= 0
-              ? L(' · finish in the ringed hole', ' · finissez dans le trou cerclé')
+              ? L(' · end in the ring', ' · finir dans le cercle')
               : ''
         }`,
       );

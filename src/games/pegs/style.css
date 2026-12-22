@@ -25,10 +25,11 @@
   background: color-mix(in srgb, var(--ink) 22%, var(--cell-alt));
   box-shadow: inset 2px 2px 0 color-mix(in srgb, var(--ink) 35%, transparent);
 }
-[data-puzzle='pegs'] .cell.hole.goal::before {
+[data-puzzle='pegs'] .cell.hole.target::before {
   /* wider than a bead, so the goal still shows under one */
-  width: 90%;
-  height: 90%;
+  inset: 3%;
+  width: auto;
+  height: auto;
   background: var(--accent-soft);
   border: 2px dashed var(--ink);
   box-shadow: none;
