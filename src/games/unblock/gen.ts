@@ -1,7 +1,9 @@
 import type { Rng } from '../../core/rng';
+import { BANK } from './bank';
 
 export const N = 6;
-export const EXIT_ROW = 2;
+/** Row of the key block and the exit while generating (a finished board may be flipped: see `flip`). */
+const EXIT_ROW = 2;
 
 export interface Block {
   /** horizontal? */
@@ -40,6 +42,9 @@ export function range(blocks: Block[], pos: number[], i: number): [number, numbe
   while (hi + b.len < N && !occ[at(hi + b.len)]) hi++;
   return [lo, hi];
 }
+
+/** Largest cluster (number of reachable positions) worth exploring. */
+const CLUSTER = 2000;
 
 const POW = Array.from({ length: 20 }, (_, i) => N ** i);
 
@@ -177,6 +182,66 @@ function mutate(rng: Rng, blocks: Block[], pos: number[]) {
   return { blocks: bs, pos: ps };
 }
 
+/** Longest shortest-solution over a whole cluster. */
+const deepestOf = (dist: Int32Array) => dist.reduce((a, b) => Math.max(a, b), 0);
+
+/** A random position exactly `target` slides from solved. */
+function pickAt(rng: Rng, { states, dist, nb }: NonNullable<ReturnType<typeof analyse>>, target: number): number[] {
+  const pick: number[] = [];
+  for (let s = 0; s < dist.length; s++) if (dist[s] === target) pick.push(s);
+  const s = rng.pick(pick);
+  return Array.from({ length: nb }, (_, i) => states[s * nb + i]);
+}
+
+/** Two characters per block, key first: its first cell (base 36), then its shape. */
+const SHAPES = 'abcd'; // across 2, across 3, down 2, down 3
+export const encodeBoard = ({ blocks, pos }: Pick<Layout, 'blocks' | 'pos'>) =>
+  blocks.map((b, i) => cellsOf(b, pos[i])[0].toString(36) + SHAPES[(b.hz ? 0 : 2) + b.len - 2]).join('');
+
+function decodeBoard(code: string): { blocks: Block[]; pos: number[] } {
+  const blocks: Block[] = [],
+    pos: number[] = [];
+  for (let i = 0; i < code.length; i += 2) {
+    const cell = parseInt(code[i], 36),
+      shape = SHAPES.indexOf(code[i + 1]);
+    const r = Math.floor(cell / N),
+      c = cell % N;
+    const hz = shape < 2;
+    blocks.push({ hz, len: 2 + (shape % 2), line: hz ? r : c });
+    pos.push(hz ? c : r);
+  }
+  return { blocks, pos };
+}
+
+/** The same board upside down (the exit moves to the row below the middle). */
+const flip = ({ blocks, pos, optimal }: Layout): Layout => ({
+  blocks: blocks.map((b) => (b.hz ? { ...b, line: N - 1 - b.line } : b)),
+  pos: pos.map((p, i) => (blocks[i].hz ? p : N - blocks[i].len - p)),
+  optimal,
+});
+
+/**
+ * Expert and Master: boards this deep are too rare to find live, so start from a precomputed one (see
+ * scripts/unblock-bank.mjs) and swap blocks at random while it stays at least `lo` slides deep. The
+ * position dealt is `lo` to `hi` slides from solved, and half the boards are upside down.
+ */
+export function generateDeep(rng: Rng, lo: number, hi: number): Layout {
+  let cur = decodeBoard(rng.pick(BANK));
+  let res = analyse(cur.blocks, cur.pos, CLUSTER, { left: Infinity })!;
+  const work = { left: 40000 };
+  for (let t = 0; t < 60 && work.left > 0; t++) {
+    const next = mutate(rng, cur.blocks, pickAt(rng, res, rng.int(0, deepestOf(res.dist))));
+    const r = analyse(next.blocks, next.pos, CLUSTER, work);
+    if (r && deepestOf(r.dist) >= lo) {
+      cur = next;
+      res = r;
+    }
+  }
+  const optimal = rng.int(lo, Math.min(hi, deepestOf(res.dist)));
+  const lay: Layout = { blocks: cur.blocks, pos: pickAt(rng, res, optimal), optimal };
+  return rng.chance(0.5) ? flip(lay) : lay;
+}
+
 /**
  * Generate a board whose optimal solution length lies in [lo, hi] (best effort within the work budget).
  * Random boards seeded from a solved position, then hill-climbing on the cluster's longest distance.
@@ -199,13 +264,12 @@ export function generateUnblock(rng: Rng, lo: number, hi: number, budget = 60000
     const fresh = !cur || stale > 40;
     const c = fresh ? randomBoard(rng) : mutate(rng, cur!.blocks, deepest(cur!));
     if (fresh) stale = 0;
-    const res = analyse(c.blocks, c.pos, 2000, work);
+    const res = analyse(c.blocks, c.pos, CLUSTER, work);
     if (!res) {
       stale++;
       continue;
     }
-    let max = 0;
-    for (let s = 0; s < res.dist.length; s++) if (res.dist[s] > max) max = res.dist[s];
+    const max = deepestOf(res.dist);
     if (max < 1) {
       stale++;
       continue;
@@ -220,12 +284,8 @@ export function generateUnblock(rng: Rng, lo: number, hi: number, budget = 60000
     if (best.max >= lo) break;
   }
   if (best) {
-    const { states, dist, nb } = best.res;
     const target = Math.min(best.max, hi);
-    const pick: number[] = [];
-    for (let s = 0; s < dist.length; s++) if (dist[s] === target) pick.push(s);
-    const s = rng.pick(pick);
-    return { blocks: best.blocks, pos: Array.from({ length: nb }, (_, i) => states[s * nb + i]), optimal: target };
+    return { blocks: best.blocks, pos: pickAt(rng, best.res, target), optimal: target };
   }
   // Fallback: the key needs one blocker moved first.
   return {

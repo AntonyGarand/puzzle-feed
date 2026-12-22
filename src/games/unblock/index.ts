@@ -3,7 +3,7 @@ import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, PALETTE, restartBtn, shake, undoBtn } from '../../ui/dom';
 import { int, isIntArr, keyDir } from '../../kits/move/kit';
 import { nextUnblockMove } from './hint';
-import { EXIT_ROW, generateUnblock, N, range } from './gen';
+import { generateDeep, generateUnblock, N, range } from './gen';
 import './style.css';
 
 // Block colours: the palette without p7 (the key's tone).
@@ -15,6 +15,7 @@ export const unblock: PuzzleDef = {
     return L('Unblock', 'Débloquer');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Slide blocks along their lanes to free the key block.', 'Glissez les blocs dans leur axe pour libérer le bloc clé.');
   },
@@ -56,11 +57,12 @@ export const unblock: PuzzleDef = {
       [3, 5],
       [6, 9],
       [10, 13],
-      [13, 17],
-      [18, 60],
+      [14, 17],
+      [18, 26],
     ]);
-    const lay = generateUnblock(rng, lo, hi, byLevel(d, [60000, 100000, 120000, 140000, 140000]));
+    const lay = d >= 4 ? generateDeep(rng, lo, hi) : generateUnblock(rng, lo, hi, byLevel(d, [60000, 100000, 120000, 0, 0]));
     const { blocks, optimal } = lay;
+    const exit = blocks[0].line;
     const start = lay.pos.slice();
     let pos = start.slice();
     let moves = 0;
@@ -102,7 +104,7 @@ export const unblock: PuzzleDef = {
     const origin = h('div', { class: 'ub-origin', hidden: true });
     field.append(origin);
     const exitEl = h('div', { class: 'ub-exit' });
-    const wrap = h('div', { class: 'ub-board', style: `--n:${N};--exit:${EXIT_ROW}` }, exitEl, field);
+    const wrap = h('div', { class: 'ub-board', style: `--n:${N};--exit:${exit}` }, exitEl, field);
     const els = blocks.map((b, i) => {
       const el = h('div', {
         // Not `.key`: that's the shared on-screen keyboard style, and it would frame the block twice.
@@ -261,7 +263,7 @@ export const unblock: PuzzleDef = {
         return { text: L(`Move the key block ${sq} ${dir}.`, `Avancez le bloc clé ${sq} ${dir}.`), at: [els[0]], play };
       }
       /** Vertical blocks crossing the key's row ahead of it. */
-      const covers = (i: number, at: number) => !blocks[i].hz && at <= EXIT_ROW && EXIT_ROW < at + blocks[i].len;
+      const covers = (i: number, at: number) => !blocks[i].hz && at <= exit && exit < at + blocks[i].len;
       const ahead = (i: number) => blocks[i].line >= pos[0] + blocks[0].len;
       if (covers(m, pos[m]) && ahead(m)) {
         const clears = !covers(m, p);
