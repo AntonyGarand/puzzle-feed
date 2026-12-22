@@ -48,11 +48,11 @@ export function drawHint(layer: SVGSVGElement, stage: Element, hint: Hint | null
   if (why.length === 1) {
     const r = why[0].getBoundingClientRect();
     const out = Math.min(r.width / 2 / (Math.abs(to.x - from.x) || 1e-6), r.height / 2 / (Math.abs(to.y - from.y) || 1e-6)) + 4 / d;
-    if ((1 - out) * d >= 24) {
-      from.x += (to.x - from.x) * out;
-      from.y += (to.y - from.y) * out;
-      d = Math.hypot(to.x - from.x, to.y - from.y);
-    }
+    // Too close to fit an arrow beside the number: the two rings already say it.
+    if ((1 - out) * d < 24) return;
+    from.x += (to.x - from.x) * out;
+    from.y += (to.y - from.y) * out;
+    d = Math.hypot(to.x - from.x, to.y - from.y);
   }
   // Stop short of the target's centre so the head sits on the ring, not under the finger.
   const k = Math.max(0, (d - 10) / d);

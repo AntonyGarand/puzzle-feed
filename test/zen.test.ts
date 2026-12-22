@@ -6,6 +6,7 @@ import { mountGame } from './support/mount';
 /** Answer every Hidden Rule pattern wrong: the opposite of the key the hint points at. */
 function answerAllWrong(zen: boolean) {
   const g = mountGame('hidden-rule', 1, 7, { zen });
+  g.inst.hint!()!.play(); // the first hint only nudges; the next ones point at the right key
   for (let i = 0; i < 50 && !g.outcome; i++) {
     const right = g.inst.hint?.()?.at[0] as HTMLElement | undefined;
     if (!right) break;
