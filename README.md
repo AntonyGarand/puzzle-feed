@@ -56,7 +56,7 @@ Lint enforces the layers: `core` never imports `ui`, `app`, `games` or `kits`; `
 
 ## Games
 
-There are 83 games in seven categories (`src/core/categories.ts`). The 19 marked _(opt-in)_ start switched off in the mixed feed; turn them on in Settings, or play them from the Games tab.
+There are 83 games in seven categories (`src/core/categories.ts`). The 20 marked _(opt-in)_ start switched off in the mixed feed; turn them on in Settings, or play them from the Games tab.
 
 - **Logic:** Sudoku, Jigsaw Sudoku, Killer Sudoku, Cross Sums, Unequal, Skyscrapers, Math Cages, Eclipse, Stars, Tents, Tiles, Mines, Bridges, Nonogram, Mosaic, Light Up, Singles, Dominoes, Lights, Code Breaker, Galaxies, Fill, Sightlines, Haunted, Black Box, Logic Grid, Seats; _(opt-in)_ Busy Week, Hidden Rule, Minefield Mower, Queens, Shape Mines, Tetrominoes
 - **Paths & links:** Pipes, Connect, Beehive, Tracks, Trail, Loop, Pearls, Untangle, Maze; _(opt-in)_ Mow, Zigzag
