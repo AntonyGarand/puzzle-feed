@@ -285,13 +285,13 @@ export const eclipse: PuzzleDef = {
     /** The next deduction for the guide, from the visible cells only. */
     const hint = (): Hint | null => {
       if (done || !g.includes(-1)) return null;
-      const st = takuzuStep(g, n, last, ['pair', 'gap', 'count', 'twin']);
+      const st = takuzuStep(g, n, last, ['pair', 'gap', 'count', 'twin', 'fill']);
       if (!st) {
         const i = g.indexOf(-1);
         return {
           text: L(
-            `Only ${one(sol[i])} fits here: the other symbol would break a rule (check its row and column).`,
-            `Seul${sol[i] ? 'e' : ''} ${one(sol[i])} convient ici : l’autre symbole briserait une règle (vérifiez sa rangée et sa colonne).`,
+            `No single row or column decides here. This cell gets ${one(sol[i])}: the other symbol leads to a dead end, but only further on.`,
+            `Aucune rangée ni colonne ne décide seule ici. Cette case reçoit ${one(sol[i])} : l’autre symbole mène à une impasse, mais seulement plus loin.`,
           ),
           at: [cells[i]],
           play: put([i], [sol[i]]),
@@ -318,10 +318,15 @@ export const eclipse: PuzzleDef = {
                   `${name} already has its ${n / 2} ${many(st.v)} (half of ${n}), so ${both ? `the other cells get ${many(w)}` : `the last cell gets ${one(w)}`}.`,
                   `${name} a déjà ses ${n / 2} ${many(st.v)} (la moitié de ${n}) : ${both ? `les autres cases reçoivent des ${many(w)}` : `la dernière case reçoit ${one(w)}`}.`,
                 )
-              : L(
-                  `${name} would become a copy of ${lineName(st.row, st.other!).toLowerCase()} if filled the same way. Lines must differ, so swap the two symbols.`,
-                  `${name} deviendrait une copie de ${lineName(st.row, st.other!).toLowerCase()} si on la remplissait pareil. Les lignes doivent différer : inversez les deux symboles.`,
-                );
+              : st.rule === 'fill'
+                ? L(
+                    `${name} can only be finished in ${st.ways === 1 ? 'one way' : `${st.ways} ways`} without breaking a rule.${st.ways === 1 ? '' : ` ${st.ways === 2 ? 'Both' : `All ${st.ways}`} agree here:`} ${both ? 'fill these cells in' : `this cell gets ${one(st.v)}`}.`,
+                    `${name} ne peut être finie que de ${st.ways === 1 ? 'une seule façon' : `${st.ways} façons`} sans briser une règle.${st.ways === 1 ? '' : ` Elles donnent toutes la même chose ici :`} ${both ? 'remplissez ces cases' : `cette case reçoit ${one(st.v)}`}.`,
+                  )
+                : L(
+                    `${name} would become a copy of ${lineName(st.row, st.other!).toLowerCase()} if filled the same way. Lines must differ, so swap the two symbols.`,
+                    `${name} deviendrait une copie de ${lineName(st.row, st.other!).toLowerCase()} si on la remplissait pareil. Les lignes doivent différer : inversez les deux symboles.`,
+                  );
       return { text, why: st.why.map((i) => cells[i]), at: st.at.map((i) => cells[i]), play: put(st.at, st.vals) };
     };
 

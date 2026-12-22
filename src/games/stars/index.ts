@@ -13,6 +13,7 @@ export const stars: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('One star per row, column and region. Stars never touch.', 'Une étoile par rangée, colonne et région. Jamais collées.');
   },
@@ -361,8 +362,8 @@ export const stars: PuzzleDef = {
       last = -1;
       return {
         text: L(
-          `Only this cell fits row ${r + 1}’s star (check its column, its region and its neighbours).`,
-          `Seule cette case convient à l’étoile de la rangée ${r + 1} (vérifiez sa colonne, sa région et ses voisines).`,
+          `No single line or region decides here. Row ${r + 1}’s star goes in this cell: its other free cells all lead to a dead end, but only further on.`,
+          `Aucune ligne ni région ne décide seule ici. L’étoile de la rangée ${r + 1} va dans cette case : les autres cases libres mènent toutes à une impasse, mais seulement plus loin.`,
         ),
         at: els([i]),
         play: place(i),

@@ -1,7 +1,7 @@
 // Guide deductions for the two-symbol grid (eclipse). Cells: -1 empty, 0 or 1.
 import { L } from '../../core/i18n';
 
-export type TakuzuRule = 'pair' | 'gap' | 'count' | 'twin';
+export type TakuzuRule = 'pair' | 'gap' | 'count' | 'twin' | 'fill';
 
 export interface TakuzuStep {
   rule: TakuzuRule;
@@ -15,6 +15,8 @@ export interface TakuzuStep {
   vals: number[];
   /** The symbol the reasoning is about (the pair's, the gap's ends', the full half's, …). */
   v: number;
+  /** For 'fill': how many ways are left to finish the line. */
+  ways?: number;
   /** For 'twin': the finished line being compared with. */
   other?: number;
 }
@@ -81,11 +83,54 @@ function twin(g: number[], n: number): TakuzuStep | null {
   return null;
 }
 
-const RULES: Record<TakuzuRule, (g: number[], n: number) => TakuzuStep | null> = { pair, gap, count, twin };
+/** Every legal way to finish a line (half and half, never three alike, no copy of a finished line) agrees on a cell. */
+function fill(g: number[], n: number): TakuzuStep | null {
+  const all = lines(n);
+  let best: TakuzuStep | null = null;
+  for (const { row, line, cells } of all) {
+    const empty = cells.filter((i) => g[i] < 0);
+    if (!empty.length) continue;
+    const done = all
+      .filter((o) => o.row === row && o.line !== line && o.cells.every((i) => g[i] >= 0))
+      .map((o) => o.cells.map((i) => g[i]));
+    const cur = cells.map((i) => g[i]);
+    const seen = cells.map(() => 0); // bit v: some way puts v here
+    let ways = 0;
+    const rec = (k: number, ones: number) => {
+      if (ones > n / 2 || k - ones > n / 2) return;
+      if (k === n) {
+        if (done.some((o) => o.every((v, j) => v === cur[j]))) return;
+        ways++;
+        cur.forEach((v, j) => (seen[j] |= 1 << v));
+        return;
+      }
+      const was = cur[k];
+      for (const v of was < 0 ? [0, 1] : [was]) {
+        if (k > 1 && cur[k - 1] === v && cur[k - 2] === v) continue;
+        cur[k] = v;
+        rec(k + 1, ones + v);
+      }
+      cur[k] = was;
+    };
+    rec(0, 0);
+    const at = empty.filter((i) => seen[cells.indexOf(i)] !== 3);
+    // The line with the fewest ways to check by eye.
+    if (!ways || !at.length || (best && best.ways! <= ways)) continue;
+    const vals = at.map((i) => seen[cells.indexOf(i)] >> 1);
+    best = { rule: 'fill', row, line, why: cells.filter((i) => g[i] >= 0), at, vals, v: vals[0], ways };
+  }
+  return best;
+}
 
-/** The next deduction, simplest rule first, avoiding `last` when another rule applies. */
+const RULES: Record<TakuzuRule, (g: number[], n: number) => TakuzuStep | null> = { pair, gap, count, twin, fill };
+
+/** The next deduction, simplest rule first, avoiding `last` when another rule applies ('fill' only when nothing else does). */
 export function takuzuStep(g: number[], n: number, last: TakuzuRule | undefined, rules: TakuzuRule[]): TakuzuStep | null {
-  const order = [...rules.filter((r) => r !== last), ...rules.filter((r) => r === last)];
+  const order = [
+    ...rules.filter((r) => r !== last && r !== 'fill'),
+    ...rules.filter((r) => r === last && r !== 'fill'),
+    ...rules.filter((r) => r === 'fill'),
+  ];
   for (const r of order) {
     const s = RULES[r](g, n);
     if (s) return s;

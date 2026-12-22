@@ -86,7 +86,7 @@ function connectedWithout(region: number[], n: number, g: number, skip: number):
 
 export function genStars(n: number, rng: Rng): StarsPuzzle {
   let best: StarsPuzzle | null = null;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 150; attempt++) {
     const sol = placeStars(n, rng);
     const region = new Array<number>(n * n).fill(-1);
     sol.forEach((c, r) => (region[r * n + c] = r));
