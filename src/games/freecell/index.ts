@@ -40,6 +40,7 @@ export const freecell: PuzzleDef = {
     return L('FreeCell', 'FreeCell');
   },
   category: 'cards',
+  genVersion: 2,
   get rules() {
     return L('Use free cells to sort every suit home, A→K.', 'Rangez chaque sorte de A à R grâce aux cellules libres.');
   },

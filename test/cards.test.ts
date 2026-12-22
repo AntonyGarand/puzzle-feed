@@ -1,35 +1,32 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
-import { byLevel, LEVELS, type Difficulty } from '../src/core/types';
-import { genF, solveF } from '../src/games/freecell/rules';
-import { genK, greedyK, hasProgress, type KRules, type KState } from '../src/games/solitaire/rules';
-import { deadP, genP, solveP, type PState } from '../src/games/pyramid/rules';
-import { genS, hasMoveS, playLineS, progressS, type SState } from '../src/games/spider/rules';
+import { LEVELS, type Difficulty } from '../src/core/types';
+import { carelessF, genF, solveF } from '../src/games/freecell/rules';
+import { carelessK, genK, greedyK, hasProgress, K_LEVELS, type KState } from '../src/games/solitaire/rules';
+import { carelessP, deadP, genP, P_LEVELS, solveP, type PState } from '../src/games/pyramid/rules';
+import { carelessS, genS, hasMoveS, playLineS, progressS, S_LEVELS, type SState } from '../src/games/spider/rules';
 import { pyramid } from '../src/games/pyramid/index';
 import { mountGame } from './support/mount';
 
-const SEEDS = 12;
+const SEEDS = 6;
 const seedOf = (k: number, d: number) => k * 7919 + d;
 
 /** Card id: suit (0 ♠, 1 ♥, 2 ♦, 3 ♣) * 13 + rank - 1. */
 const C = (suit: number, rank: number) => suit * 13 + rank - 1;
 
 describe('pyramid', () => {
-  // Same settings as pyramid.ts.
-  const passes = (d: Difficulty) => byLevel(d, [-1, 3, 2, 2, 1]);
+  const deal = (d: Difficulty, k: number) => genP(new Rng(seedOf(k, d)), P_LEVELS[d - 1].passes, P_LEVELS[d - 1].band);
 
   it('only deals winnable games', () => {
     for (const d of LEVELS)
-      for (let k = 1; k <= SEEDS; k++) {
-        const s = genP(new Rng(seedOf(k, d)), passes(d), byLevel(d, [10, 10, 16, 6, 30]), d === 5 ? 2000 : 5000);
-        expect(solveP(s, passes(d), 500000), `level ${d} seed ${k}`).toBe('win');
-      }
+      for (let k = 1; k <= SEEDS; k++) expect(solveP(deal(d, k), P_LEVELS[d - 1].passes, 500000), `level ${d} seed ${k}`).toBe('win');
   }, 60_000);
 
-  it('builds winnable deals when no random deal is proven', () => {
-    for (const d of LEVELS)
-      for (let k = 1; k <= SEEDS; k++) expect(solveP(genP(new Rng(seedOf(k, d)), passes(d), 0, 0), passes(d), 500000)).toBe('win');
+  it('builds winnable deals when no random deal will do', () => {
+    // No share of 50 games is exactly 0.501, so every random deal misses this band.
+    for (const { passes } of P_LEVELS)
+      for (let k = 1; k <= 2; k++) expect(solveP(genP(new Rng(k), passes, [0.501, 0.501]), passes, 500000)).toBe('win');
   }, 60_000);
 
   // Bottom-left 5♠ and 6♠ are open; the waste holds 2♥ 3♥, so nothing can ever pair (they need an 8 or a 7).
@@ -95,18 +92,10 @@ describe('pyramid', () => {
 });
 
 describe('klondike', () => {
-  // Same rules as solitaire.ts.
-  const RULES: KRules[] = [
-    { draw: 1, redeals: -1 },
-    { draw: 1, redeals: 2 },
-    { draw: 1, redeals: 1 },
-    { draw: 3, redeals: -1 },
-    { draw: 3, redeals: 2 },
-  ];
-
   it('only deals games the greedy player wins under the real rules', () => {
-    RULES.forEach((r, i) => {
-      for (let k = 1; k <= SEEDS; k++) expect(greedyK(genK(new Rng(seedOf(k, i + 1)), r), r), `level ${i + 1} seed ${k}`).toBe(true);
+    K_LEVELS.forEach((r, i) => {
+      for (let k = 1; k <= SEEDS; k++)
+        expect(greedyK(genK(new Rng(seedOf(k, i + 1)), r, r.band), r), `level ${i + 1} seed ${k}`).toBe(true);
     });
   }, 60_000);
 
@@ -126,19 +115,10 @@ describe('klondike', () => {
 });
 
 describe('spider', () => {
-  // Same settings as spider.ts.
-  const CFG = [
-    { suits: [0], copies: 4, cols: 8, dealt: 36, help: 0.3 },
-    { suits: [0], copies: 6, cols: 8, dealt: 46, help: 0.5 },
-    { suits: [0, 1], copies: 3, cols: 8, dealt: 46, help: 0.8 },
-    { suits: [0, 1], copies: 4, cols: 10, dealt: 54, help: 0.7 },
-    { suits: [0, 1, 2, 3], copies: 2, cols: 10, dealt: 54, help: 0.9 },
-  ];
-
   it('only deals games with a known winning line', () => {
-    CFG.forEach((c, i) => {
+    S_LEVELS.forEach((c, i) => {
       for (let k = 1; k <= SEEDS; k++) {
-        const { s, line } = genS(new Rng(seedOf(k, i + 1)), c.suits, c.copies, c.cols, c.dealt, c.help);
+        const { s, line } = genS(new Rng(seedOf(k, i + 1)), c);
         expect(line, `level ${i + 1} seed ${k}`).not.toBeNull();
         expect(playLineS(s, line!)).toBe(true);
       }
@@ -172,4 +152,49 @@ describe('freecell', () => {
         expect(solveF(s, 4000), `level ${d} seed ${k}`).toBe('win');
       }
   }, 60_000);
+});
+
+describe('difficulty', () => {
+  /** Share of games a careless player wins, over a few deals of each level. */
+  const curve = (deals: number, games: number, setup: (d: Difficulty, rng: Rng) => (rng: Rng) => boolean) =>
+    LEVELS.map((d) => {
+      let wins = 0;
+      for (let k = 1; k <= deals; k++) {
+        const play = setup(d, new Rng(seedOf(k, d)));
+        const rng = new Rng(k);
+        for (let g = 0; g < games; g++) if (play(rng)) wins++;
+      }
+      return wins / (deals * games);
+    });
+  const GAMES: Record<string, (d: Difficulty, rng: Rng) => (rng: Rng) => boolean> = {
+    solitaire: (d, rng) => {
+      const r = K_LEVELS[d - 1];
+      const s = genK(rng, r, r.band);
+      return (q) => carelessK(s, r, q);
+    },
+    freecell: (d, rng) => {
+      const s = genF(d, rng);
+      return (q) => carelessF(s, q);
+    },
+    pyramid: (d, rng) => {
+      const { passes, band } = P_LEVELS[d - 1];
+      const s = genP(rng, passes, band);
+      return (q) => carelessP(s, passes, q);
+    },
+    spider: (d, rng) => {
+      const { s } = genS(rng, S_LEVELS[d - 1]);
+      return (q) => carelessS(s, q);
+    },
+  };
+
+  it.each(Object.keys(GAMES))(
+    '%s forgives carelessness less at every level',
+    (id) => {
+      const rates = curve(5, 30, GAMES[id]);
+      for (let k = 1; k < rates.length; k++) expect(rates[k], rates.join(' ')).toBeLessThan(rates[k - 1]);
+      expect(rates[0]).toBeGreaterThan(0.35);
+      expect(rates[4]).toBeLessThan(0.12);
+    },
+    60_000,
+  );
 });

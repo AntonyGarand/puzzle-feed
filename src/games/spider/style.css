@@ -1,3 +1,10 @@
 [data-puzzle='spider'] {
   --accent: var(--p7);
 }
+[data-puzzle='spider'] .ctable {
+  --ca: 1.75;
+}
+/* Ten narrow columns: the corner is all that shows of a covered card, so make it bigger. */
+[data-puzzle='spider'] .ctable .pc-r {
+  font-size: calc(var(--cw) * 0.36);
+}

@@ -11,6 +11,7 @@ import {
   draw,
   finishK,
   hasProgress,
+  K_LEVELS,
   type KGoal,
   type KMove,
   moveK,
@@ -19,7 +20,6 @@ import {
   picked,
   trivialK,
   wonK,
-  type KRules,
   type KState,
 } from './rules';
 import { bindTable, History } from '../../kits/card/table';
@@ -41,6 +41,7 @@ export const solitaire: PuzzleDef = {
     return L('Solitaire', 'Solitaire');
   },
   category: 'cards',
+  genVersion: 2,
   get rules() {
     return L('Build suits A→K. Stack down in alternating colours.', 'Montez les sortes de A à R; alternez les couleurs.');
   },
@@ -85,14 +86,8 @@ export const solitaire: PuzzleDef = {
   par: (d) => byLevel(d, [240, 300, 360, 420, 540]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const rules: KRules = byLevel<KRules>(d, [
-      { draw: 1, redeals: -1 },
-      { draw: 1, redeals: 2 },
-      { draw: 1, redeals: 1 },
-      { draw: 3, redeals: -1 },
-      { draw: 3, redeals: 2 },
-    ]);
-    let s = genK(rng, rules);
+    const rules = K_LEVELS[d - 1];
+    let s = genK(rng, rules, rules.band);
     const init = structuredClone(s);
 
     const hist = new History<KState>(80);
