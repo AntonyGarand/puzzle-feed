@@ -4,6 +4,13 @@
 [data-puzzle='guess'] .guess-board {
   gap: 1px;
 }
+/* Room for every guess: the board grows upward from the pad, so the keys stay put. */
+[data-puzzle='guess'] .guess-room {
+  --row: 43px;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(var(--rows) * var(--row) + 20px, var(--board) * 1.2);
+}
 [data-puzzle='guess'] .digits {
   display: flex;
   gap: 6px;
@@ -63,6 +70,9 @@
   }
 }
 @media (max-height: 760px) {
+  [data-puzzle='guess'] .guess-room {
+    --row: 35px;
+  }
   [data-puzzle='guess'] .gd {
     width: 26px;
     height: 26px;

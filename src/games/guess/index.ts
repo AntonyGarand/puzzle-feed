@@ -96,18 +96,16 @@ export const guess: PuzzleDef = {
       h('span', { class: `gd ${v == null ? 'empty' : ''} ${cls}`.trim() }, v == null ? '' : String(v));
     const render = () => {
       const out: HTMLElement[] = [];
-      for (let r = 0; r < maxGuesses; r++) {
+      // Only the rows used so far and the one being filled in: the guesses left are in the status line.
+      for (let r = 0; r < Math.min(maxGuesses, guesses.length + (over ? 0 : 1)); r++) {
         const past = guesses[r];
-        const isCur = r === guesses.length && !over;
-        const ds = Array.from({ length: len }, (_, k) => digit(past ? past.g[k] : isCur ? cur[k] : undefined));
+        const ds = Array.from({ length: len }, (_, k) => digit(past ? past.g[k] : cur[k]));
         const fb = h('span', { class: 'fb' });
         if (past) {
           for (let k = 0; k < past.exact; k++) fb.append(h('i', { class: 'exact' }));
           for (let k = 0; k < past.near; k++) fb.append(h('i', { class: 'near' }));
         }
-        out.push(
-          h('div', { class: `code-row ${isCur ? 'cur' : ''} ${past || isCur ? '' : 'future'}` }, h('span', { class: 'digits' }, ...ds), fb),
-        );
+        out.push(h('div', { class: past ? 'code-row' : 'code-row cur' }, h('span', { class: 'digits' }, ...ds), fb));
       }
       if (over && guesses[guesses.length - 1]?.exact !== len) {
         out.push(
@@ -179,7 +177,7 @@ export const guess: PuzzleDef = {
       if (okDigits(sv?.cur, false)) cur = sv.cur.slice();
     }
 
-    root.append(boardEl, ...pads);
+    root.append(h('div', { class: 'guess-room', style: `--rows:${maxGuesses}` }, boardEl), ...pads);
     render();
     // ---------- guide ----------
     /**
