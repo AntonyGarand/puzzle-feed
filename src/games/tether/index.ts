@@ -14,6 +14,7 @@ export const tether: PuzzleDef = {
     return L('Tether', 'Attache');
   },
   category: 'moves',
+  genVersion: 2,
   offByDefault: true,
   get rules() {
     return L('Bring A and B to their goals. The tape can’t cross.', 'Menez A et B à leurs cibles. Le ruban ne se croise pas.');
@@ -56,7 +57,7 @@ export const tether: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [40, 75, 120, 180, 260]),
+  par: (d) => byLevel(d, [30, 75, 120, 180, 260]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const [w, hh, max] = byLevel<[number, number, number]>(d, [
@@ -67,7 +68,7 @@ export const tether: PuzzleDef = {
       [7, 8, 4],
     ]);
     const [minMoves, maxMoves, minExtra] = byLevel<[number, number, number]>(d, [
-      [6, 14, 2],
+      [5, 9, 2],
       [10, 20, 6],
       [14, 28, 10],
       [18, 34, 12],

@@ -45,7 +45,7 @@ export const slide: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [20, 45, 90, 150, 240]),
+  par: (d) => byLevel(d, [20, 45, 55, 150, 240]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [3, 3, 3, 4, 4]);
