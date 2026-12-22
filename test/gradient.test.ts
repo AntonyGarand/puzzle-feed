@@ -12,7 +12,7 @@ describe('gradient generator', () => {
       expect(new Set(g.colors).size, `seed ${seed}`).toBe(g.colors.length);
       expect(validTiles(g.start, g)).toBe(true);
       g.start.forEach((t, i) => expect(t === i).toBe(g.pinned[i]));
-      expect(isSolved(g.start)).toBe(false);
+      expect(isSolved(g.colors, g.start)).toBe(false);
     }
   });
 
@@ -36,6 +36,39 @@ describe('gradient generator', () => {
         g,
       ),
     ).toBe(false);
+  });
+});
+
+describe('look-alike tiles', () => {
+  /** Distance between two CSS colours in OKLab, where 0.02 is about the smallest visible difference. */
+  const lab = (c: string) => {
+    const [r, g, b] = c.match(/\d+/g)!.map((x) => {
+      const v = Number(x) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+
+  it.each(LEVELS)('level %i: no two free tiles are too close to tell apart', (d) => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = generate(new Rng(seed * 7919), d);
+      const free = g.colors.filter((_, i) => !g.pinned[i]).map(lab);
+      const gaps = free.flatMap((p, i) => free.slice(0, i).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+      expect(Math.min(...gaps), `seed ${seed}`).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('a board is solved by its colours: identical tiles may trade places', () => {
+    const colors = ['red', 'blue', 'blue', 'green'];
+    expect(isSolved(colors, [0, 2, 1, 3])).toBe(true);
+    expect(isSolved(colors, [2, 0, 1, 3])).toBe(false);
   });
 });
 

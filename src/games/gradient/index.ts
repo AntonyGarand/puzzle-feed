@@ -51,6 +51,7 @@ export const gradient: PuzzleDef = {
     ],
   }),
   undo: true,
+  genVersion: 2,
   par: (d) => byLevel(d, [30, 60, 100, 150, 240]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
@@ -61,7 +62,7 @@ export const gradient: PuzzleDef = {
     let tiles = validTiles(sv?.tiles, g) ? [...sv.tiles] : [...g.start];
     let moves = typeof sv?.moves === 'number' && sv.moves >= 0 ? Math.floor(sv.moves) : 0;
     let sel = typeof sv?.sel === 'number' && sv.sel >= 0 && sv.sel < n && !pinned[sv.sel] ? sv.sel : -1;
-    let done = isSolved(tiles);
+    let done = isSolved(colors, tiles);
 
     const grid = board(cols, rows, 'gradient');
     const cells = Array.from({ length: n }, (_, i) => {
@@ -100,7 +101,7 @@ export const gradient: PuzzleDef = {
       [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
       moves++;
       sel = -1;
-      done = isSolved(tiles);
+      done = isSolved(colors, tiles);
       render();
       if (done) ctx.solved();
     };
@@ -182,7 +183,7 @@ export const gradient: PuzzleDef = {
     /** Guide: fill the misplaced spot that has the most settled neighbours to compare with. */
     const hint = (): Hint | null => {
       if (done) return null;
-      const settled = (i: number) => pinned[i] || home(tiles, i);
+      const settled = (i: number) => pinned[i] || home(colors, tiles, i);
       const around = (i: number) => {
         const r = Math.floor(i / cols);
         const c = i % cols;
@@ -197,8 +198,8 @@ export const gradient: PuzzleDef = {
       };
       let best = -1;
       let bestScore = -1;
-      tiles.forEach((t, i) => {
-        if (t === i) return;
+      tiles.forEach((_, i) => {
+        if (home(colors, tiles, i)) return;
         const score = around(i).filter(settled).length;
         if (score > bestScore) [best, bestScore] = [i, score];
       });
