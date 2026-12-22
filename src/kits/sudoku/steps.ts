@@ -8,7 +8,7 @@ import { and, cap, or, unitName, type HUnit } from './words';
  */
 
 /** A clue given as the values it allows, flat, one per cell (operation cages, edge views…). */
-export interface Clue {
+interface Clue {
   cells: number[];
   tuples: Uint8Array;
   /** Elements to outline. */
