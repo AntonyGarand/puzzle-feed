@@ -18,17 +18,24 @@ const TONES: Record<number, { c: string; lo?: boolean }> = {
   9: { c: 'var(--p3)' },
 };
 
-/** Slide a board in a direction. Pure: returns the new board, points gained and merged cell indexes. */
-export function slideBoard(b: number[], n: number, dir: Dir) {
+/** Every line of a `w`×`rows` board along `dir`, as cell indexes starting from the side the tiles slide to. */
+function linesOf(w: number, rows: number, dir: Dir): number[][] {
+  const vertical = dir === 0 || dir === 2;
+  const len = vertical ? rows : w;
+  return Array.from({ length: vertical ? w : rows }, (_, line) =>
+    Array.from({ length: len }, (_c, k) => {
+      const p = dir === 0 || dir === 3 ? k : len - 1 - k;
+      return vertical ? p * w + line : line * w + p;
+    }),
+  );
+}
+
+/** Slide a `w`×`rows` board in a direction. Pure: returns the new board, points gained and merged cell indexes. */
+export function slideBoard(b: number[], w: number, rows: number, dir: Dir) {
   const out = b.slice();
   const merged: number[] = [];
   let gained = 0;
-  for (let line = 0; line < n; line++) {
-    const idx: number[] = [];
-    for (let k = 0; k < n; k++) {
-      const p = dir === 0 || dir === 3 ? k : n - 1 - k;
-      idx.push(dir === 0 || dir === 2 ? p * n + line : line * n + p);
-    }
+  for (const idx of linesOf(w, rows, dir)) {
     const vals = idx.map((i) => b[i]).filter((v) => v);
     const res: number[] = [];
     for (let k = 0; k < vals.length; k++) {
@@ -45,8 +52,9 @@ export function slideBoard(b: number[], n: number, dir: Dir) {
   return { b: out, moved, gained, merged };
 }
 
-/** Best score per difficulty, kept on this device. */
+/** Best score per difficulty, kept on this device. Expert and Master changed boards: their old scores don't compare. */
 const BEST_KEY = 'puzzle-feed:merge:best:v1';
+const bestSlot = (d: Difficulty) => (d > 3 ? `${d}b` : String(d));
 const readBests = (): Record<string, number> => {
   try {
     const v = JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}');
@@ -56,20 +64,29 @@ const readBests = (): Record<string, number> => {
   }
 };
 const getBest = (d: Difficulty) => {
-  const v = readBests()[d];
+  const v = readBests()[bestSlot(d)];
   return typeof v === 'number' && v > 0 ? Math.floor(v) : 0;
 };
 const putBest = (d: Difficulty, score: number) => {
   if (score <= getBest(d)) return;
   try {
-    localStorage.setItem(BEST_KEY, JSON.stringify({ ...readBests(), [d]: score }));
+    localStorage.setItem(BEST_KEY, JSON.stringify({ ...readBests(), [bestSlot(d)]: score }));
   } catch {
     /* private mode / quota: the best just isn't kept */
   }
 };
 
-export const canMove = (b: number[], n: number) =>
-  b.some((v, i) => !v || (i % n < n - 1 && b[i + 1] === v) || (i + n < n * n && b[i + n] === v));
+const canMove = (b: number[], w: number) =>
+  b.some((v, i) => !v || (i % w < w - 1 && b[i + 1] === v) || (i + w < b.length && b[i + w] === v));
+
+/** Board size and goal tile per level. Expert is a tight board; Master has a bit more room for a far bigger goal. */
+export const MERGE_LEVELS: readonly { w: number; h: number; goal: number }[] = [
+  { w: 5, h: 5, goal: 64 },
+  { w: 4, h: 4, goal: 128 },
+  { w: 4, h: 4, goal: 256 },
+  { w: 5, h: 3, goal: 256 },
+  { w: 5, h: 4, goal: 1024 },
+];
 
 export const merge: PuzzleDef = {
   id: 'merge',
@@ -77,6 +94,7 @@ export const merge: PuzzleDef = {
     return L('Merge', 'Fusion');
   },
   category: 'numbers',
+  genVersion: 2,
   get rules() {
     return L('Merge equal tiles. Reach the goal, then keep going.', 'Fusionnez les tuiles égales. Atteignez l’objectif, et plus.');
   },
@@ -95,6 +113,10 @@ export const merge: PuzzleDef = {
         'Deux tuiles égales qui se rencontrent fusionnent en une seule de valeur double, ajoutée à votre pointage.',
       ),
       L('After each move, a new 2 or 4 appears in an empty cell.', 'Après chaque coup, un 2 ou un 4 apparaît dans une case vide.'),
+      L(
+        'The board changes with the level: 5 × 5 on Easy, 4 × 4 on Medium and Hard, a tight 5 × 3 on Expert, 5 × 4 on Master.',
+        'Le plateau change avec le niveau : 5 × 5 en Facile, 4 × 4 en Moyen et Difficile, un 5 × 3 serré en Expert, 5 × 4 en Maître.',
+      ),
       L(
         'If the board is full and nothing can merge, the game is over: lost before the goal tile, won after it.',
         'Si le plateau est plein et que rien ne peut fusionner, la partie se termine : perdue avant la tuile objectif, gagnée après.',
@@ -115,13 +137,13 @@ export const merge: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [60, 120, 240, 480, 900]),
+  par: (d) => byLevel(d, [60, 120, 240, 300, 900]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const n = byLevel(d, [5, 4, 4, 4, 4]);
-    const goal = byLevel(d, [64, 128, 256, 512, 1024]);
+    const { w, h: rows, goal } = MERGE_LEVELS[d - 1];
+    const size = w * rows;
     const base = baseSeed(rng);
-    let cells = new Array<number>(n * n).fill(0);
+    let cells = new Array<number>(size).fill(0);
     let score = 0;
     let spawns = 0;
     let over = false;
@@ -139,7 +161,7 @@ export const merge: PuzzleDef = {
     };
 
     const sv = ctx.saved as { cells?: unknown; score?: unknown; spawns?: unknown } | undefined;
-    if (isIntArr(sv?.cells, n * n) && sv.cells.every((v) => v === 0 || (v >= 2 && (v & (v - 1)) === 0))) {
+    if (isIntArr(sv?.cells, size) && sv.cells.every((v) => v === 0 || (v >= 2 && (v & (v - 1)) === 0))) {
       cells = sv.cells.slice();
       score = int(sv.score, 0);
       spawns = int(sv.spawns, 2);
@@ -152,7 +174,7 @@ export const merge: PuzzleDef = {
     const finishBtn = btn(L('Finish', 'Terminer'), () => finish(), 'primary');
     finishBtn.title = L('End the game and keep your score', 'Terminer la partie et garder votre pointage');
     ctx.controls(finishBtn);
-    const grid = board(n, n, 'merge-grid');
+    const grid = board(w, rows, 'merge-grid');
     const els = cells.map(() => {
       const el = h('div', { class: 'cell' });
       grid.append(el);
@@ -201,7 +223,7 @@ export const merge: PuzzleDef = {
 
     const move = (dir: Dir) => {
       if (over) return;
-      const res = slideBoard(cells, n, dir);
+      const res = slideBoard(cells, w, rows, dir);
       if (!res.moved) {
         shake(grid);
         return;
@@ -221,7 +243,7 @@ export const merge: PuzzleDef = {
         // Record the solve (and its time) now; the run goes on until Finish or no move is left.
         ctx.solved({ keepPlaying: true });
       }
-      if (!canMove(cells, n)) finish();
+      if (!canMove(cells, w)) finish();
     };
 
     onSwipe(grid, move);
@@ -235,12 +257,7 @@ export const merge: PuzzleDef = {
     const track = (dir: Dir) => {
       const merges: { a: number; b: number; to: number; v: number }[] = [];
       const moves: { from: number; to: number }[] = [];
-      for (let line = 0; line < n; line++) {
-        const idx: number[] = [];
-        for (let k = 0; k < n; k++) {
-          const p = dir === 0 || dir === 3 ? k : n - 1 - k;
-          idx.push(dir === 0 || dir === 2 ? p * n + line : line * n + p);
-        }
+      for (const idx of linesOf(w, rows, dir)) {
         const full = idx.filter((i) => cells[i]);
         let slot = 0;
         for (let k = 0; k < full.length; k++, slot++) {
@@ -252,13 +269,13 @@ export const merge: PuzzleDef = {
       }
       return { merges, moves };
     };
-    const ai = mergeAI(n);
+    const ai = mergeAI(w, rows);
     /** The corner the guide builds in: the one holding the biggest tile (bottom-left until one does). */
     const corner = () => {
       const top = best();
-      const corners = [(n - 1) * n, n * n - 1, 0, n - 1];
-      const idx = corners.find((i) => cells[i] === top) ?? (n - 1) * n;
-      const dirs: Dir[] = [idx >= n ? 2 : 0, idx % n ? 1 : 3];
+      const corners = [size - w, size - 1, 0, w - 1];
+      const idx = corners.find((i) => cells[i] === top) ?? size - w;
+      const dirs: Dir[] = [idx >= w ? 2 : 0, idx % w ? 1 : 3];
       return { top, at: corners.includes(cells.lastIndexOf(top)) ? idx : cells.lastIndexOf(top), dirs, idx };
     };
     let lastKind = '';
@@ -267,7 +284,7 @@ export const merge: PuzzleDef = {
       const cn = corner();
       const opts = ([0, 1, 2, 3] as Dir[])
         .map((dir) => {
-          const res = slideBoard(cells, n, dir);
+          const res = slideBoard(cells, w, rows, dir);
           const empty = res.b.filter((v) => !v).length;
           const keeps = res.b[cn.idx] >= cn.top;
           return { dir, res, empty, keeps, pref: cn.dirs.includes(dir) };
@@ -280,8 +297,8 @@ export const merge: PuzzleDef = {
       const t = track(dir);
       const way = L(DIRS_EN[dir], DIRS_FR[dir]);
       const cornerName = L(
-        `${cn.idx >= n ? 'bottom' : 'top'}-${cn.idx % n ? 'right' : 'left'}`,
-        `en ${cn.idx >= n ? 'bas' : 'haut'} à ${cn.idx % n ? 'droite' : 'gauche'}`,
+        `${cn.idx >= w ? 'bottom' : 'top'}-${cn.idx % w ? 'right' : 'left'}`,
+        `en ${cn.idx >= w ? 'bas' : 'haut'} à ${cn.idx % w ? 'droite' : 'gauche'}`,
       );
       const big = t.merges.reduce((m, x) => (!m || x.v > m.v ? x : m), null as (typeof t.merges)[number] | null);
       const kinds: { kind: string; text: string; why: Element[]; at: Element[] }[] = [];
@@ -340,8 +357,8 @@ export const merge: PuzzleDef = {
       if (!big) {
         const b2 = pick.res.b;
         let pair: [number, number] | null = null;
-        for (let i = 0; i < n * n && !pair; i++)
-          for (const j of [i % n < n - 1 ? i + 1 : -1, i + n < n * n ? i + n : -1])
+        for (let i = 0; i < size && !pair; i++)
+          for (const j of [i % w < w - 1 ? i + 1 : -1, i + w < size ? i + w : -1])
             if (j >= 0 && b2[i] && b2[i] === b2[j] && !(cells[i] === b2[i] && cells[j] === b2[j])) {
               pair = [i, j];
               break;

@@ -27,7 +27,8 @@ function table(bits: number, make: (code: number) => number) {
   };
 }
 
-export function mergeAI(n: number) {
+/** Everything the search looks up about a line of `n` cells. */
+function lineKit(n: number) {
   const bits = 4 * n;
   const digits = (code: number) => Array.from({ length: n }, (_, i) => (code >>> (4 * i)) & 15);
   const enc = (d: number[]) => d.reduce((a, x, i) => a | (x << (4 * i)), 0) >>> 0;
@@ -74,24 +75,32 @@ export function mergeAI(n: number) {
     }
     return 200000 + 270 * empty + 700 * merges - 47 * Math.min(monoL, monoR) - 11 * sum;
   });
-  const transpose = (rows: Rows) => {
+  return { enc, left, right, heurLine };
+}
+
+/** The guide for a board `w` cells wide and `h` tall. */
+export function mergeAI(w: number, h: number) {
+  const row = lineKit(w);
+  const col = h === w ? row : lineKit(h);
+  /** Rows to columns, or back: each of the `len` output lines gathers one digit of every input line. */
+  const transpose = (lines: Rows, len: number) => {
     const out: Rows = [];
-    for (let c = 0; c < n; c++) {
+    for (let c = 0; c < len; c++) {
       let v = 0;
-      for (let r = 0; r < n; r++) v |= ((rows[r] >>> (4 * c)) & 15) << (4 * r);
+      for (let r = 0; r < lines.length; r++) v |= ((lines[r] >>> (4 * c)) & 15) << (4 * r);
       out.push(v >>> 0);
     }
     return out;
   };
   const slide = (rows: Rows, dir: Slide): Rows => {
-    if (dir === 3) return rows.map(left);
-    if (dir === 1) return rows.map(right);
-    return transpose(transpose(rows).map(dir === 0 ? left : right));
+    if (dir === 3) return rows.map(row.left);
+    if (dir === 1) return rows.map(row.right);
+    return transpose(transpose(rows, w).map(dir === 0 ? col.left : col.right), h);
   };
   const heur = (rows: Rows) => {
     let v = 0;
-    for (const r of rows) v += heurLine(r);
-    for (const c of transpose(rows)) v += heurLine(c);
+    for (const r of rows) v += row.heurLine(r);
+    for (const c of transpose(rows, w)) v += col.heurLine(c);
     return v;
   };
   const same = (a: Rows, b: Rows) => a.every((x, i) => x === b[i]);
@@ -99,7 +108,8 @@ export function mergeAI(n: number) {
   /** Best slide for a board of tile values (0 = empty), or -1 when nothing moves. */
   return (cells: number[]): Slide | -1 => {
     const rows: Rows = [];
-    for (let r = 0; r < n; r++) rows.push(enc(cells.slice(r * n, r * n + n).map((v) => (v ? Math.min(15, Math.round(Math.log2(v))) : 0))));
+    for (let r = 0; r < h; r++)
+      rows.push(row.enc(cells.slice(r * w, r * w + w).map((v) => (v ? Math.min(15, Math.round(Math.log2(v))) : 0))));
     let nodes = 0;
     const STOP = {};
     let limit = 1;
@@ -116,8 +126,8 @@ export function mergeAI(n: number) {
       if (depth >= limit) return heur(x);
       let sum = 0,
         cnt = 0;
-      for (let r = 0; r < n; r++)
-        for (let c = 0; c < n; c++) {
+      for (let r = 0; r < h; r++)
+        for (let c = 0; c < w; c++) {
           if ((x[r] >>> (4 * c)) & 15) continue;
           cnt++;
           const y = x.slice();
