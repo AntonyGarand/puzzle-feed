@@ -36,4 +36,6 @@ export const telemetry = {
   track: (event: string, attrs?: Parameters<typeof client.track>[1]) => {
     if (analyticsEnabled()) client.track(event, attrs);
   },
+  /** Send what's waiting now (the page is about to close). */
+  flush: () => client.flush(),
 };

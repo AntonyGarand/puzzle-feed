@@ -9,7 +9,7 @@ import {
   onChange,
   prefs,
   record,
-  recordLeave,
+  recordQuit,
   registerGames,
   resetProfile,
   setLevel,
@@ -27,7 +27,7 @@ const GAMES = [...['a', 'b', 'c', 'd', 'e'].map((id) => game(id, 'logic')), game
 
 const solve = (id: string, ms = 50_000, d = prefs(id).level) => record(id, { d, o: 'solved', ms, m: 0 }, PAR);
 const miss = (id: string, d = prefs(id).level) => record(id, { d, o: 'failed', ms: 1_000, m: 3 }, PAR);
-const leave = (id: string, seed: number, ms = 30_000, d = prefs(id).level) => recordLeave(id, { d, seed, ms, parMs: PAR });
+const leave = (id: string, seed: number, ms = 30_000, d = prefs(id).level) => recordQuit(id, { d, seed, ms, parMs: PAR });
 /** Put a game on Auto at `level`, as if it got there by itself. */
 const at = (id: string, level: Difficulty) => {
   setLevel(id, level);
@@ -148,13 +148,11 @@ describe('leaving a started puzzle', () => {
   });
 
   it('does not count after a glance: under a quarter of par, 15 s at least and 1 min at most', () => {
-    const glance = (ms: number, parMs: number, seed: number) => recordLeave('a', { d: 3, seed, ms, parMs });
+    const glance = (ms: number, parMs: number, seed: number) => recordQuit('a', { d: 3, seed, ms, parMs });
     glance(14_000, 20_000, 1);
     glance(40_000, 180_000, 2);
     glance(59_000, 900_000, 3);
-    recordLeave('a');
     expect(prefs('a').level).toBe(3);
-    expect(stats('a').left).toHaveLength(4); // the feed's taste still hears about each one
     glance(61_000, 900_000, 4);
     glance(16_000, 20_000, 5);
     expect(prefs('a').level).toBe(2);

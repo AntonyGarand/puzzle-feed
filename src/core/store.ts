@@ -496,28 +496,31 @@ export function resetAllToAuto() {
   emit('level');
 }
 
+/** The player scrolled away from a started feed puzzle of this game without finishing it (for the feed's taste). */
+export function recordLeave(id: string) {
+  const left = (stats(id).left ??= []);
+  left.push(Date.now());
+  if (left.length > 10) left.splice(0, left.length - 10);
+  save();
+}
+
 /** Least and most time on a started puzzle before leaving it says "too hard" (in between, a quarter of par). */
-const LEAVE_MIN_MS = 15_000;
-const LEAVE_MAX_MS = 60_000;
+const QUIT_MIN_MS = 15_000;
+const QUIT_MAX_MS = 60_000;
 
 /**
- * The player scrolled away from a started feed puzzle of this game without finishing it. The feed's taste
- * always hears about it. After a real try (`ms` of at least a quarter of par, from 15 s to 1 min) it's also
- * a miss for auto-levelling, but a provisional one: finishing that same puzzle later (scrolling back, or
- * resuming it from the Games tab) replaces the miss with the result.
+ * Leaving a started feed puzzle after a real try (`ms` of at least a quarter of par, from 15 s to 1 min) is a
+ * miss for auto-levelling, but a provisional one: finishing that same puzzle later (scrolling back, or
+ * resuming it from the Games tab) replaces the miss with the result. Each puzzle counts once.
  */
-export function recordLeave(id: string, run?: { d: Difficulty; seed: number; ms: number; parMs: number }) {
+export function recordQuit(id: string, run: { d: Difficulty; seed: number; ms: number; parMs: number }) {
   const s = stats(id);
+  const quits = s.quits ?? [];
+  if (run.ms < Math.min(QUIT_MAX_MS, Math.max(QUIT_MIN_MS, run.parMs / 4)) || quits.some((q) => q.seed === run.seed)) return;
   const at = Date.now();
-  const left = (s.left ??= []);
-  left.push(at);
-  if (left.length > 10) left.splice(0, left.length - 10);
-  let moved: RecordOutcome['levelChange'];
-  if (run && run.ms >= Math.min(LEAVE_MAX_MS, Math.max(LEAVE_MIN_MS, run.parMs / 4))) {
-    const p = ownLevel(id, at, run.d);
-    s.quits = [...(s.quits ?? []).filter((q) => q.seed !== run.seed), { d: run.d, seed: run.seed, at }].slice(-5);
-    if (run.d === p.level) moved = autoLevel(p, s, run.parMs);
-  }
+  const p = ownLevel(id, at, run.d);
+  s.quits = [...quits, { d: run.d, seed: run.seed, at }].slice(-5);
+  const moved = run.d === p.level && autoLevel(p, s, run.parMs);
   save();
   if (moved) emit('level', id);
 }

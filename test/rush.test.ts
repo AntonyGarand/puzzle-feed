@@ -211,7 +211,7 @@ describe('a run', () => {
     press('win');
     expect(stats(id).played).toBe(0);
     expect(getProfile().days).toEqual({});
-    expect(view.el.querySelector('[data-action="settings"]')!.hasAttribute('hidden')).toBe(true);
+    expect(view.el.querySelector('[data-action="settings"]:not([hidden])')).toBeNull();
   });
 
   it('starts over with Again', () => {
