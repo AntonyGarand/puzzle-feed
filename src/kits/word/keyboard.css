@@ -58,6 +58,9 @@
   :is([data-puzzle='word-guess'], [data-puzzle='tower']) .kb {
     --kg: 4px;
   }
+  :is([data-puzzle='word-guess'], [data-puzzle='tower']) .kb .key.back {
+    font-size: 19px;
+  }
 }
 @media (max-height: 700px) {
   :is([data-puzzle='word-guess'], [data-puzzle='tower']) .kb .key {

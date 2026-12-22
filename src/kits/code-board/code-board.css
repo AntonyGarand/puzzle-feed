@@ -3,7 +3,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: min(var(--board), 340px);
+  position: relative;
+  width: min(max(var(--board), min(var(--stage-w, 0px), 250px)), 340px);
+  /* Too many rows for a short screen: they scroll, and the game keeps the row being entered in view. */
+  max-height: calc(var(--board) * 1.2);
+  overflow-y: auto;
+  scrollbar-width: thin;
   padding: 8px;
   background: var(--cell);
   box-shadow: var(--sh) var(--sh) 0 var(--drop);
@@ -12,6 +17,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   gap: 12px;
   padding: 4px 8px;
   border-radius: var(--r-cell);

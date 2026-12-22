@@ -5,5 +5,5 @@
 /* The board hugs the code: pegs + feedback, not the full board width. */
 [data-puzzle='codebreaker'] .code-board {
   width: auto;
-  max-width: var(--board);
+  max-width: max(var(--board), min(var(--stage-w, 0px), 300px));
 }

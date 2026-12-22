@@ -2,6 +2,7 @@ import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, pad, shake } from '../../ui/dom';
 import '../../kits/code-board/code-board.css';
+import { followRow } from '../../kits/code-board/scroll';
 import './style.css';
 
 /** Bulls & cows score of a guess against the secret (both distinct digits). */
@@ -69,6 +70,7 @@ export const guess: PuzzleDef = {
     let over = false;
 
     const boardEl = h('div', { class: 'code-board guess-board', style: `--len:${len}` });
+    const follow = followRow(boardEl);
     const keyEls = new Map<number, HTMLButtonElement>();
     const rows: number[][] = poolSize > 6 ? [pool.slice(0, Math.ceil(pool.length / 2)), pool.slice(Math.ceil(pool.length / 2))] : [pool];
     const pads = rows.map((r) => {
@@ -118,6 +120,7 @@ export const guess: PuzzleDef = {
         );
       }
       boardEl.replaceChildren(...out);
+      follow();
       keyEls.forEach((k, v) => k.classList.toggle('sel', cur.includes(v)));
       ctx.status(over ? '' : P(maxGuesses - guesses.length, ['guess left', 'guesses left'], ['essai restant', 'essais restants']));
     };

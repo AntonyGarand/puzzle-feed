@@ -40,7 +40,8 @@
   color: var(--on-tone);
 }
 [data-puzzle='guess'] .pad {
-  width: min(var(--board), 340px);
+  width: min(max(var(--board), var(--stage-w, 0px)), 340px);
+  max-width: calc(5 * (var(--ks) + 6px));
   margin-top: -8px;
 }
 [data-puzzle='guess'] .pad .key {
@@ -52,6 +53,14 @@
 [data-puzzle='guess'] .pad .key.wide {
   flex: 2;
   font-size: 16px;
+}
+@media (max-height: 700px) {
+  [data-puzzle='guess'] .pad {
+    margin-top: -4px;
+  }
+  [data-puzzle='guess'] .pad .key {
+    height: 38px;
+  }
 }
 @media (max-height: 760px) {
   [data-puzzle='guess'] .gd {

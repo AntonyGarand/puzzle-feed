@@ -3,6 +3,7 @@ import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { btn, h, pad, PALETTE, shake } from '../../ui/dom';
 import { mark } from '../../ui/symbols';
 import '../../kits/code-board/code-board.css';
+import { followRow } from '../../kits/code-board/scroll';
 import './style.css';
 
 /** Mastermind score of a guess: ● right colour and spot, ○ right colour elsewhere (repeats counted once each). */
@@ -90,6 +91,7 @@ export const codebreaker: PuzzleDef = {
     let cur: number[] = [];
 
     const board = h('div', { class: 'code-board', style: `--len:${len}` });
+    const follow = followRow(board);
     // Colour swatches (index = colour), then ✕ to delete the last peg.
     const palette = pad(
       [
@@ -124,6 +126,7 @@ export const codebreaker: PuzzleDef = {
         );
       }
       board.replaceChildren(...rows);
+      follow();
       ctx.status(P(maxGuesses - guesses.length, ['guess left', 'guesses left'], ['essai restant', 'essais restants']));
     };
     const add = (c: number) => {
@@ -159,6 +162,7 @@ export const codebreaker: PuzzleDef = {
             h('span', { class: 'fb' }, 'code'),
           ),
         );
+        follow();
         ctx.failed();
       }
     };
