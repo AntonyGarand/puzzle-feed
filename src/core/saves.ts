@@ -1,4 +1,6 @@
-import type { Difficulty } from './types';
+import { wordLocale } from './i18n';
+import { getProfile } from './store';
+import type { Difficulty, PuzzleDef } from './types';
 
 /** One in-progress puzzle per puzzle type, so it can be resumed from Labs. */
 export interface Save {
@@ -12,6 +14,8 @@ export interface Save {
   at: number;
   /** Locale the puzzle was generated in (matters for word games). */
   locale?: 'en' | 'fr';
+  /** Version of the generator that made the board (`PuzzleDef.genVersion`); absent = 1. */
+  gen?: number;
   /** The goal was reached and the solve already recorded (endless games playing on). */
   reached?: true;
 }
@@ -60,7 +64,7 @@ export function putSave(id: string, s: Save, slot: Slot = 'own') {
   if (slot === 'daily') {
     // Only the current day's daily puzzles are worth resuming.
     const day = id.split(':')[0];
-    for (const k of Object.keys(all)) if (k.split(':')[0] !== day) delete all[k];
+    for (const k of Object.keys(all)) if (k.split(':')[0] < day) delete all[k];
   }
   write(all, slot);
 }
@@ -71,6 +75,39 @@ export function clearSave(id: string, seed?: number, slot: Slot = 'own') {
   if (!all[id] || (seed != null && all[id].seed !== seed)) return;
   delete all[id];
   write(all, slot);
+}
+
+type SavedDef = Pick<PuzzleDef, 'localized' | 'genVersion'>;
+
+/** The board of `s` was made by the game's current generator: with any other, the same seed deals another board. */
+const sameBoard = (def: SavedDef, s: Save) => (s.gen ?? 1) === (def.genVersion ?? 1);
+
+/**
+ * `s` if it can be resumed, else undefined: its moves only make sense on the board they were made on, so the
+ * generator version must match, and for word games the word list too.
+ */
+export const resumable = (def: SavedDef, s: Save | undefined): Save | undefined =>
+  s && sameBoard(def, s) && (!def.localized || (s.locale ?? 'en') === wordLocale()) ? s : undefined;
+
+/** Delete the saves (in every slot) of games whose generator changed since. Run once at startup. */
+export function dropOldSaves(defs: Pick<PuzzleDef, 'id' | 'genVersion'>[]) {
+  const byId = new Map(defs.map((d) => [d.id, d]));
+  /** The game a save belongs to, from its key (a daily key holds a position in a list, which names the game). */
+  const gameOf = (slot: Slot, key: string) => {
+    if (slot !== 'daily') return key.split(':')[0];
+    const [date, level, index] = key.split(':');
+    return getProfile().daily[date]?.[Number(level) as Difficulty]?.[Number(index)]?.id ?? '';
+  };
+  for (const slot of Object.keys(KEYS) as Slot[]) {
+    const all = read(slot);
+    const old = Object.keys(all).filter((k) => {
+      const def = byId.get(gameOf(slot, k));
+      return def && !sameBoard(def, all[k]);
+    });
+    if (!old.length) continue;
+    for (const k of old) delete all[k];
+    write(all, slot);
+  }
 }
 
 export function clearAllSaves() {
