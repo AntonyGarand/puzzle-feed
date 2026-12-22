@@ -65,7 +65,10 @@ interface Level {
   K: number;
   /** Extra tasks that are not part of the built plan. */
   nDecoys: number;
-  /** Share of the built plan's bonus the target forgives (0 = the plan's full score). */
+  /**
+   * Share of the built plan's bonus the target forgives (0 = the plan's full score). It goes back up at the
+   * top: with decoys on a bigger week, anything close to the full score is only found by brute force.
+   */
   slack: number;
 }
 
@@ -83,7 +86,7 @@ export const levelOf = (d: Difficulty): Level => ({
   ]),
   K: byLevel(d, [2, 2, 3, 3, 4]),
   nDecoys: byLevel(d, [0, 0, 1, 2, 2]),
-  slack: byLevel(d, [0.5, 0.3, 0.15, 0, 0]),
+  slack: byLevel(d, [0.5, 0.3, 0.15, 0.25, 0.35]),
 });
 
 /**
