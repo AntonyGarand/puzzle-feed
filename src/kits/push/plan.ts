@@ -1,6 +1,6 @@
 import type { Board } from './engine';
 
-export interface PushStep {
+interface PushStep {
   /** Crate cell before the push. */
   box: number;
   /** 0 up, 1 right, 2 down, 3 left. */

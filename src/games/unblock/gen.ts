@@ -193,8 +193,12 @@ function pickAt(rng: Rng, { states, dist, nb }: NonNullable<ReturnType<typeof an
   return Array.from({ length: nb }, (_, i) => states[s * nb + i]);
 }
 
-/** Two characters per block, key first: its first cell (base 36), then its shape. */
 const SHAPES = 'abcd'; // across 2, across 3, down 2, down 3
+/**
+ * A board as two characters per block, key first: its first cell (base 36), then its shape. For the
+ * bank script (scripts/unblock-bank.mjs).
+ * @public
+ */
 export const encodeBoard = ({ blocks, pos }: Pick<Layout, 'blocks' | 'pos'>) =>
   blocks.map((b, i) => cellsOf(b, pos[i])[0].toString(36) + SHAPES[(b.hz ? 0 : 2) + b.len - 2]).join('');
 
