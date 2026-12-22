@@ -26,6 +26,7 @@ npm run check         # everything CI runs: fmt:check, lint, typecheck, knip, te
 | `npm run test:coverage`             | The same suites minus the hint buttons, with v8 coverage of `src/` (HTML report in `coverage/`)                                                |
 | `npm run golden`                    | Updates `test/golden/boards.txt` after a deliberate change to a game's generator (see docs/ADDING_GAMES.md)                                    |
 | `npm run e2e:audit`                 | Plays games in Chrome against the running dev server                                                                                           |
+| `npm run e2e:fit`                   | Checks that every game fits small phones, 390×844 down to 375×553, in both languages (`IDS=`, `LEVELS=`, `SIZES=`, `LOCALES=`, `SHOTS=dir`)    |
 | `npm run e2e:shots`                 | Screenshots every game into `shots/` (`IDS=`, `LEVELS=`, `LOCALE=fr`, `HELP=1`, `VP=mobile,desktop`)                                           |
 | `npm run dict`                      | Rebuilds the word dictionaries from the npm word lists                                                                                         |
 | `node scripts/og-image.mjs`         | Re-renders `public/og.png`, the link-preview image (needs Chrome installed)                                                                    |
@@ -56,7 +57,7 @@ Lint enforces the layers: `core` never imports `ui`, `app`, `games` or `kits`; `
 
 There are 83 games in seven categories (`src/core/categories.ts`). The 22 marked _(opt-in)_ start switched off in the mixed feed; turn them on in Settings, or play them from the Games tab.
 
-- **Logic:** Sudoku, Jigsaw Sudoku, Killer Sudoku, Cross Sums, Unequal, Skyscrapers, Math Cages, Eclipse, Queens, Stars, Tents, Tiles, Mines, Bridges, Nonogram, Mosaic, Light Up, Singles, Dominoes, Lights, Code Breaker, Galaxies, Fill, Sightlines, Haunted, Black Box, Seats; _(opt-in)_ Busy Week, Hidden Rule, Logic Grid, Minefield Mower, Shape Mines, Tetrominoes
+- **Logic:** Sudoku, Jigsaw Sudoku, Killer Sudoku, Cross Sums, Unequal, Skyscrapers, Math Cages, Eclipse, Stars, Tents, Tiles, Mines, Bridges, Nonogram, Mosaic, Light Up, Singles, Dominoes, Lights, Code Breaker, Galaxies, Fill, Sightlines, Haunted, Black Box, Logic Grid, Seats; _(opt-in)_ Busy Week, Hidden Rule, Minefield Mower, Queens, Shape Mines, Tetrominoes
 - **Paths & links:** Pipes, Connect, Beehive, Tracks, Trail, Loop, Pearls, Untangle, Maze; _(opt-in)_ Mow, Zigzag
 - **Numbers:** Target, Merge; _(opt-in)_ Guess, Factory
 - **Words:** Anagram, Word Guess, Hunt, Tower; _(opt-in)_ Word Cover
