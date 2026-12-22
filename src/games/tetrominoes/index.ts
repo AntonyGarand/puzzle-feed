@@ -34,6 +34,7 @@ export const tetrominoes: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   offByDefault: true,
   get rules() {
     return L('Cut into tetrominoes; same shapes never share a side.', 'Découpez en tétrominos; formes pareilles jamais côte à côte.');
@@ -82,7 +83,7 @@ export const tetrominoes: PuzzleDef = {
       [8, 8],
       [8, 10],
     ]);
-    const extra = byLevel(d, [4, 2, 4, 1, 0]);
+    const extra = byLevel(d, [4, 3, 5, 4, 3]);
     const { clue, pieces: sol } = genTetro(cols, rows, extra, rng);
     const N = cols * rows;
     const total = N / 4;

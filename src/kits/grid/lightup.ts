@@ -190,9 +190,9 @@ function lightAll(n: number, black: boolean[], bulbs: boolean[], rng: Rng) {
 
 /**
  * Light Up on an n×n grid. `keep` is the share of clue numbers that must stay (1 = all, 0 = remove
- * as many as uniqueness allows).
+ * as many as uniqueness allows). `maxNodes` caps the solver's guesses: 1 = its simple rules are enough.
  */
-export function genLightUp(n: number, density: number, keep: number, rng: Rng): LightUp {
+export function genLightUp(n: number, density: number, keep: number, rng: Rng, maxNodes = Infinity): LightUp {
   const N = n * n;
   let budget = 60000; // total solver nodes, deterministic
   let last: LightUp | null = null;
@@ -215,7 +215,7 @@ export function genLightUp(n: number, density: number, keep: number, rng: Rng): 
       const r = solve(n, black, num, 2, 4000);
       budget -= r.nodes;
       if (r.count === 1) {
-        unique = true;
+        unique = r.nodes <= maxNodes;
         break;
       }
       if (r.sols.length < 2) break; // out of budget or no solution (can't happen): new layout
@@ -240,7 +240,7 @@ export function genLightUp(n: number, density: number, keep: number, rng: Rng): 
       num[i] = -1;
       const r = solve(n, black, num, 2, 2500);
       budget -= r.nodes;
-      if (r.count === 1) removed++;
+      if (r.count === 1 && r.nodes <= maxNodes) removed++;
       else num[i] = v;
     }
     return last;

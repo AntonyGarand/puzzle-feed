@@ -11,6 +11,7 @@ export const mosaic: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Each number counts filled cells in its 3×3 square.', 'Chaque nombre compte les cases pleines de son carré 3×3.');
   },
@@ -56,7 +57,7 @@ export const mosaic: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [5, 6, 7, 8, 10]);
-    const { clue, sol, unique } = genMosaic(n, byLevel(d, [0.6, 0.45, 0.3, 0.15, 0]), rng);
+    const { clue, sol, unique } = genMosaic(n, byLevel(d, [0.6, 0.45, 0.3, 0.15, 0]), rng, byLevel(d, [1, 1, 7, 15, Infinity]));
     const blocks = clue.map((_, i) => block(i, n));
 
     // 0 empty, 1 filled, 2 marked

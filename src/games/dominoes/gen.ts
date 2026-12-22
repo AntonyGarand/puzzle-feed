@@ -167,8 +167,8 @@ function count(n: number, cols: number, rows: number, val: number[], limit: numb
   return { count: found, nodes };
 }
 
-/** Best of `tries` unique layouts: the easiest (`hard` false) or the hardest by solver nodes. */
-export function genDominosa(n: number, tries: number, hard: boolean, rng: Rng): Dominosa {
+/** Of `tries` unique layouts, the one whose solver nodes come closest to `want` (1 = no guess needed). */
+export function genDominosa(n: number, tries: number, want: number, rng: Rng): Dominosa {
   const cols = n + 2,
     rows = n + 1;
   const N = cols * rows;
@@ -195,7 +195,7 @@ export function genDominosa(n: number, tries: number, hard: boolean, rng: Rng): 
     fallback ??= cand;
     if (!cand.unique) continue;
     got++;
-    if (!best || (hard ? cand.nodes > best.nodes : cand.nodes < best.nodes)) best = cand;
+    if (!best || Math.abs(cand.nodes - want) < Math.abs(best.nodes - want)) best = cand;
   }
   return best ?? fallback!;
 }

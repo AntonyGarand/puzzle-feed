@@ -99,7 +99,7 @@ function solveBridges(
   p: Pick<BridgesPuzzle, 'islands' | 'edges' | 'cross' | 'inc'>,
   cap: number,
   budget = 6000,
-): { count: number; complete: boolean } {
+): { count: number; complete: boolean; nodes: number } {
   const { islands, edges, cross, inc } = p;
   const E = edges.length;
   let count = 0,
@@ -166,7 +166,7 @@ function solveBridges(
     return true;
   };
   rec(new Int8Array(E), new Int8Array(E).fill(2));
-  return { count, complete: nodes <= budget };
+  return { count, complete: nodes <= budget, nodes };
 }
 
 /** How well the islands use the board: grid edges touched (0-4), then how many 3x3 zones are occupied. */
@@ -180,9 +180,14 @@ function spread(n: number, isl: { r: number; c: number }[]) {
   return edges * 10 + zones;
 }
 
-export function genBridges(n: number, target: number, rng: Rng): BridgesPuzzle {
+/**
+ * `pool`: how many good boards to compare, keeping the one that needs the most looking ahead (1 = take the
+ * first, which counting bridges island by island usually solves).
+ */
+export function genBridges(n: number, target: number, rng: Rng, pool = 1): BridgesPuzzle {
   let best: BridgesPuzzle | null = null;
   let bestScore = -1;
+  let good = 0;
   for (let attempt = 0; attempt < 40; attempt++) {
     const isl: { r: number; c: number }[] = [];
     const at = new Int16Array(n * n).fill(-1);
@@ -276,15 +281,17 @@ export function genBridges(n: number, target: number, rng: Rng): BridgesPuzzle {
     const sol = edges.map((e) => links.get(`${Math.min(e.a, e.b)},${Math.max(e.a, e.b)}`) ?? 0);
     const islands = isl.map((s, k) => ({ ...s, need: inc[k].reduce((t, e) => t + sol[e], 0) }));
     const p: BridgesPuzzle = { n, islands, edges, cross, inc, sol, unique: false };
-    const { count, complete } = solveBridges(p, 2);
+    const { count, complete, nodes } = solveBridges(p, 2);
     p.unique = complete && count === 1;
-    // Prefer unique puzzles, then the ones that spread over the whole grid.
+    // Prefer unique puzzles, then the ones that spread over the whole grid, then the ones that need more thought.
     const score = (p.unique ? 1000 : 0) + spread(n, isl) + (isl.length >= target ? 5 : 0);
-    if (score > bestScore) {
+    const enough = p.unique && score >= 1000 + 40 + Math.min(9, Math.ceil(target / 2)) + 5;
+    const rank = enough ? 2000 + nodes : score;
+    if (rank > bestScore) {
       best = p;
-      bestScore = score;
+      bestScore = rank;
     }
-    if (p.unique && score >= 1000 + 40 + Math.min(9, Math.ceil(target / 2)) + 5) break;
+    if (enough && ++good >= pool) break;
   }
   return best!;
 }

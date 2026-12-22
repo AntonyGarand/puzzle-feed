@@ -13,6 +13,7 @@ export const bridges: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Link islands with up to 2 straight bridges; join them all.', 'Reliez toutes les îles avec 1 ou 2 ponts droits.');
   },
@@ -53,7 +54,7 @@ export const bridges: PuzzleDef = {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [7, 9, 10, 11, 13]);
     const target = byLevel(d, [8, 12, 16, 21, 28]);
-    const p = genBridges(n, target, rng);
+    const p = genBridges(n, target, rng, byLevel(d, [1, 1, 2, 4, 6]));
     const { islands, edges, cross, inc } = p;
     const b = new Array<number>(edges.length).fill(0);
     let sel = -1;

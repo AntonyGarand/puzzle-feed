@@ -21,6 +21,7 @@ export const lightUp: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Light every cell. Bulbs never see each other.', 'Éclairez tout. Les ampoules ne se voient jamais.');
   },
@@ -63,7 +64,7 @@ export const lightUp: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [6, 7, 8, 9, 10]);
-    const p = genLightUp(n, 0.2, byLevel(d, [0.75, 0.55, 0.35, 0.15, 0]), rng);
+    const p = genLightUp(n, 0.2, byLevel(d, [0.75, 0.55, 0.35, 0.15, 0]), rng, byLevel(d, [1, 1, 3, 6, Infinity]));
     const { black, num } = p;
     const sight = sightLines(n, black);
 
