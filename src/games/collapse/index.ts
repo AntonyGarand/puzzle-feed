@@ -3,7 +3,18 @@ import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { board, h, PALETTE, restartBtn, shake, undoBtn } from '../../ui/dom';
 import { mark, setMark } from '../../ui/symbols';
 import { anim } from '../../kits/move/kit';
-import { collapseSolver, genCollapse, groupAt, groupList, hasMove, removeCells, stranded, type CollapseVerdict, type Cols } from './gen';
+import {
+  collapseSolver,
+  genCollapse,
+  groupAt,
+  groupList,
+  hasMove,
+  loneBlocks,
+  removeCells,
+  stranded,
+  type CollapseVerdict,
+  type Cols,
+} from './gen';
 import './style.css';
 
 /** Palette slots used for the blocks (well apart from each other in both themes). */
@@ -18,6 +29,7 @@ export const collapse: PuzzleDef = {
     return L('Collapse', 'Avalanche');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Tap groups of 2+ same-colour blocks to clear the board.', 'Touchez les groupes de 2+ blocs pareils : videz la grille.');
   },
@@ -61,7 +73,10 @@ export const collapse: PuzzleDef = {
     const W = byLevel(d, [6, 7, 8, 9, 10]);
     const H = W;
     const k = byLevel(d, [3, 3, 4, 4, 5]);
-    const target = byLevel(d, [6, 2, 0, 0, 0]);
+    // Random taps reach the goal on about 88 / 55 / 9 / 6 / 1% of boards.
+    const target = byLevel(d, [3, 1, 0, 0, 0]);
+    /** The goal in words, on levels that may leave some blocks. */
+    const few = target === 1 ? L('1 block at most', '1 bloc au plus') : L(`${target} blocks or fewer`, `${target} blocs ou moins`);
     const gen = genCollapse(rng, W, H, k);
     const start: Cols = gen.cols;
     // Block identities, so moves can animate each block from where it was.
@@ -101,7 +116,7 @@ export const collapse: PuzzleDef = {
       const n = left();
       goalEl.textContent =
         target > 0
-          ? L(`Goal: ${target} blocks or fewer left`, `Objectif : ${target} blocs ou moins restants`)
+          ? L(`Goal: ${few} left`, `Objectif : ${few} à la fin`)
           : L('Goal: clear every block', 'Objectif : retirer tous les blocs');
       goalEl.classList.toggle('met', n <= target);
       const tail = over
@@ -244,10 +259,11 @@ export const collapse: PuzzleDef = {
     let memo: { key: string; v: CollapseVerdict } | null = null;
     const verdict = () => {
       // An unsure verdict is worth retrying once more dead ends are known (after an undo, say).
-      const key = `${moves.join(',')}:${solver.learned()}`;
-      if (memo?.key !== key) {
+      const key = () => `${moves.join(',')}:${solver.learned()}`;
+      if (memo?.key !== key()) {
         const onPlan = moves.every((m, t) => gen.solution[t] && disp(gen.solution[t]) === m);
-        memo = { key, v: solver.solve(cols, 2500, onPlan ? gen.solution.slice(moves.length) : []) };
+        const v = solver.solve(cols, 1500, onPlan ? gen.solution.slice(moves.length) : []);
+        memo = { key: key(), v };
       }
       return memo.v;
     };
@@ -259,8 +275,8 @@ export const collapse: PuzzleDef = {
       const lone = [...count].filter(([, v]) => v === 1).map(([c]) => c);
       const why: Element[] = [];
       cols.forEach((col, x) => col.forEach((c, y) => lone.includes(c) && why.push(cells[disp([x, y])])));
-      const goalEn = target ? `${target} blocks or fewer` : 'an empty board',
-        goalFr = target ? `${target} blocs ou moins` : 'une grille vide';
+      const goalEn = target ? few : 'an empty board',
+        goalFr = target ? few : 'une grille vide';
       return {
         kind: 'stuck',
         text:
@@ -280,27 +296,34 @@ export const collapse: PuzzleDef = {
       };
     };
     let lastKind = '';
+    /** Times a position got a guess for want of a proven plan. */
+    const guesses = new Map<string, number>();
     const hint = (): Hint | null => {
       if (over) return null;
       const v = verdict();
-      if (v.status === 'capped' && moves.length)
-        // Too tangled to check quickly: step back toward a position with a known way to clear it.
+      let pick: [number, number] | undefined = v.status === 'win' && v.next ? v.next : undefined;
+      const guess = v.status === 'capped';
+      if (!pick || groupAt(cols, pick[0], pick[1]).length < 2) {
+        // No proven plan (the search gave up, or the goal is already met): the group that leaves the
+        // fewest lone blocks, among those not known to lead into a dead end.
+        const all = groupList(cols)
+          .map((g) => ({ g, after: removeCells(cols, g) }))
+          .sort((x, y) => loneBlocks(x.after) - loneBlocks(y.after));
+        pick = (all.find((o) => !solver.known(o.after) && stranded(o.after) <= target) ?? all[0])?.g[0];
+      }
+      const place = cols.map((col) => col.join('')).join('|');
+      if (guess) guesses.set(place, (guesses.get(place) ?? 0) + 1);
+      if (guess && moves.length && guesses.get(place)! > 2)
+        // Several guesses from here all failed: step back toward a position with a known way through.
         return {
           text: L(
-            `There’s no way to clear this board that can be checked from here${target ? ` down to ${target} blocks` : ''}. Undo: earlier positions have a sure way through.`,
-            `Aucune façon de vider cette grille${target ? ` jusqu’à ${target} blocs` : ''} ne peut être vérifiée d’ici. Annulez : les positions précédentes ont un chemin sûr.`,
+            'I can’t tell whether this board can still be cleared, and the guesses tried from here failed. Undo: earlier positions have a sure way through.',
+            'Je ne peux pas dire si cette grille se vide encore, et les essais faits d’ici ont échoué. Annulez : les positions précédentes ont un chemin sûr.',
           ),
           at: [cells[moves[moves.length - 1]]],
           action: L('Undo', 'Annuler'),
           play: undo,
         };
-      let pick: [number, number] | undefined = v.status === 'win' && v.next ? v.next : undefined;
-      if (!pick || groupAt(cols, pick[0], pick[1]).length < 2) {
-        // No proven plan (the search gave up, or the goal is already met): the biggest group that
-        // isn't known to lead into a dead end.
-        const all = groupList(cols).reverse();
-        pick = (all.find((g) => !solver.known(removeCells(cols, g)) && stranded(removeCells(cols, g)) <= target) ?? all[0])?.[0];
-      }
       if (!pick) return null;
       const grp = groupAt(cols, pick[0], pick[1]);
       const c = cols[pick[0]][pick[1]];
@@ -329,6 +352,15 @@ export const collapse: PuzzleDef = {
       const pts = (sz - 2) ** 2;
       const ring = grp.map((p) => cells[disp(p)]);
       const tap = disp(pick);
+      if (guess && moves.length)
+        return {
+          text: L(
+            'I can’t tell from here whether the board can still be cleared. This group is a good bet: without it, the fewest blocks are cut off from their colour.',
+            'Je ne peux pas dire d’ici si la grille se vide encore. Ce groupe est un bon pari : sans lui, le moins de blocs possible restent séparés de leur couleur.',
+          ),
+          at: ring,
+          play: () => tapCell(tap),
+        };
       const kinds: { kind: string; text: string; why?: Element[] }[] = [];
       if (!moves.length)
         kinds.push({
@@ -379,8 +411,8 @@ export const collapse: PuzzleDef = {
       kinds.push({
         kind: 'plain',
         text: L(
-          `Clear these ${sz} ${en} blocks: every block removed brings you closer to the goal${target ? ` of ${target} or fewer` : ''}, and the blocks above fall into new spots.`,
-          `Retirez ces ${sz} blocs ${fr} : chaque bloc retiré vous rapproche de l’objectif${target ? ` (${target} ou moins)` : ''}, et les blocs au-dessus tombent à de nouvelles places.`,
+          `Clear these ${sz} ${en} blocks: every block removed brings you closer to the goal${target ? ` of ${few}` : ''}, and the blocks above fall into new spots.`,
+          `Retirez ces ${sz} blocs ${fr} : chaque bloc retiré vous rapproche de l’objectif${target ? ` (${few})` : ''}, et les blocs au-dessus tombent à de nouvelles places.`,
         ),
       });
       const say = kinds.find((x) => x.kind !== lastKind) ?? kinds[0];

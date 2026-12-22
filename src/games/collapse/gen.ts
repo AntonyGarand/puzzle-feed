@@ -1,4 +1,4 @@
-import type { Rng } from '../../core/rng';
+import { Rng } from '../../core/rng';
 
 /** A board as columns of colours, bottom first; empty columns are dropped (everything is packed left). */
 export type Cols = number[][];
@@ -58,7 +58,8 @@ export function genCollapse(rng: Rng, W: number, H: number, k: number): { cols: 
     // one cell of each inserted group, in the board right after that insertion
     const steps: [number, number][] = [];
     let total = 0;
-    for (let tries = 0; tries < 4000 && total < W * H; tries++) {
+    // `stall`: tries since the last group went in. A board that won't fill up is cheaper to start over.
+    for (let stall = 0; stall < 500 && total < W * H; stall++) {
       const room = W * H - total;
       if (room < 2) break;
       let s = Math.min(rng.pick(sizes), room);
@@ -108,6 +109,7 @@ export function genCollapse(rng: Rng, W: number, H: number, k: number): { cols: 
       if (groupAt(next, placed[0][0], placed[0][1]).length !== s) continue;
       cols = next;
       total += s;
+      stall = 0;
       steps.push(placed[0]);
     }
     if (total > best.cols.reduce((a, col) => a + col.length, 0)) best = { cols, steps };
@@ -170,6 +172,21 @@ function without(cols: Cols, g: [number, number][]): Cols {
   return out;
 }
 
+/** Blocks with no neighbour of their colour: the ones that still need a fall to bring them together. */
+export function loneBlocks(cols: Cols): number {
+  let n = 0;
+  for (let x = 0; x < cols.length; x++) {
+    const col = cols[x],
+      west = cols[x - 1],
+      east = cols[x + 1];
+    for (let y = 0; y < col.length; y++) {
+      const c = col[y];
+      if (col[y - 1] !== c && col[y + 1] !== c && west?.[y] !== c && east?.[y] !== c) n++;
+    }
+  }
+  return n;
+}
+
 /**
  * Solver with memory across calls: can the board get down to `target` blocks or fewer? Positions
  * proven winnable keep their next tap; hopeless ones are remembered; running out of budget proves nothing.
@@ -206,8 +223,45 @@ export function collapseSolver(target: number) {
       dead.add(k);
       return false;
     };
-    if (go(start, plan.length ? 0 : -1)) return { status: 'win', next: size(start) <= target ? null : (win.get(key(start)) ?? null) };
-    return capped ? { status: 'capped' } : { status: 'dead' };
+    const found = (): CollapseVerdict => ({
+      status: 'win',
+      next: size(start) <= target ? null : (win.get(key(start)) ?? null),
+    });
+    if (go(start, plan.length ? 0 : -1)) return found();
+    if (!capped) return { status: 'dead' };
+
+    // A wrong early choice sinks a plain search for good. So start over many times with a short leash,
+    // each time trying first the groups that leave the fewest lone blocks, with some luck mixed in.
+    const rng = new Rng(1);
+    let leash = 0;
+    const dive = (cols: Cols): boolean => {
+      if (size(cols) <= target) return true;
+      const k = key(cols);
+      if (win.has(k)) return true;
+      if (dead.has(k) || stranded(cols) > target) return false;
+      if (--leash < 0) return false;
+      const opts = groupList(cols)
+        .map((g) => {
+          const after = without(cols, g);
+          return { g, after, rank: loneBlocks(after) + rng.next() * 4 };
+        })
+        .sort((a, b) => a.rank - b.rank);
+      for (const o of opts) {
+        if (dive(o.after)) {
+          win.set(k, o.g[0]);
+          return true;
+        }
+        if (leash < 0) return false;
+      }
+      dead.add(k);
+      return false;
+    };
+    for (let left = budget; left > 0; left -= 60) {
+      leash = 60;
+      if (dive(start)) return found();
+      if (leash >= 0) return { status: 'dead' };
+    }
+    return { status: 'capped' };
   };
   /** Proven hopeless already (from earlier searches)? */
   const known = (cols: Cols) => dead.has(key(cols));
