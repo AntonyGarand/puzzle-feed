@@ -88,7 +88,7 @@ function kingSq(b: Board, white: boolean): number {
   for (let i = 0; i < 64; i++) if (b[i] === k) return i;
   return -1;
 }
-const inCheck = (b: Board, white: boolean) => attacked(b, kingSq(b, white), !white);
+export const inCheck = (b: Board, white: boolean) => attacked(b, kingSq(b, white), !white);
 
 function pseudo(b: Board, white: boolean): number[] {
   const s = white ? 1 : -1;
@@ -289,8 +289,10 @@ function mate1(rng: Rng, white: string[][], black: string[][], cap: number): Puz
   return null;
 }
 
-function mate2(rng: Rng, white: string[][], black: string[][], cap: number): Puzzle | null {
-  for (let t = 0; t < cap; t++) {
+/** A position with a single key that mates in 2. `cap.left` is the number of positions to try, used up as it goes. */
+function mate2(rng: Rng, white: string[][], black: string[][], cap: { left: number }): Puzzle | null {
+  for (let t = cap.left; t > 0; t--) {
+    cap.left = t - 1;
     const b = place(rng, rng.pick(white), rng.pick(black));
     if (!b) continue;
     // quick filters: black king boxed in, no mate in 1
@@ -303,6 +305,35 @@ function mate2(rng: Rng, white: string[][], black: string[][], cap: number): Puz
     if (keys.length === 1) return { board: [...b], mateIn: 2, key: keys[0] };
   }
   return null;
+}
+
+/**
+ * How hard the key of a mate in 2 is to find, 0 to 5: checks and captures are the first moves anyone tries,
+ * and a single forced reply gives the line away. Several replies that need different mates are the hardest.
+ */
+export function subtlety(p: Puzzle): number {
+  const b = Int8Array.from(p.board);
+  const nb = apply(b, p.key);
+  if (inCheck(nb, false)) return 0;
+  const rs = legal(nb, false);
+  if (rs.length < 2) return b[to(p.key)] ? 0 : 1;
+  const mates = new Set(rs.map((r) => matesIn1(apply(nb, r), 1)[0])).size;
+  return (b[to(p.key)] ? 1 : 2) + (rs.length > 2 ? 1 : 0) + (mates > 1 ? (mates > 2 ? 2 : 1) : 0);
+}
+
+/** The first mate in 2 at least this subtle, or the best one within `positions` tries. */
+function subtle(rng: Rng, white: string[][], black: string[][], want: number, positions: number): Puzzle | null {
+  let best: Puzzle | null = null,
+    bestV = -1;
+  const cap = { left: positions };
+  for (let p = mate2(rng, white, black, cap); p; p = bestV < want ? mate2(rng, white, black, cap) : null) {
+    const v = subtlety(p);
+    if (v > bestV) {
+      best = p;
+      bestV = v;
+    }
+  }
+  return best;
 }
 
 const FALLBACK: Puzzle = (() => {
@@ -319,8 +350,8 @@ export function generate(rng: Rng, level: number): Puzzle {
   let p: Puzzle | null;
   if (level === 1) p = mate1(rng, W1, B1, 400);
   else if (level === 2) p = mate1(rng, W2, B2, 400);
-  else if (level === 3) p = mate2(rng, W1, B1, 300);
-  else if (level === 4) p = mate2(rng, [...W1, ...W2], B2, 400);
-  else p = mate2(rng, W2, B3, 400);
+  else if (level === 3) p = mate2(rng, W1, B1, { left: 300 });
+  else if (level === 4) p = subtle(rng, [...W1, ...W2], B2, 3, 600);
+  else p = subtle(rng, W2, B3, 4, 800);
   return p ?? mate1(rng, W2, B2, 400) ?? FALLBACK;
 }

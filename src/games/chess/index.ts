@@ -2,7 +2,7 @@ import './style.css';
 import { L } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { board, h, shake } from '../../ui/dom';
-import { apply, bestDefence, forcesMate2, from, generate, isMate, legal, to, type Board } from './gen';
+import { apply, bestDefence, forcesMate2, from, generate, inCheck, isMate, legal, to, type Board } from './gen';
 import { GLYPH, pieceName, sqName } from '../../kits/chess/pieces';
 
 /** Is `sq` attacked by the white piece on `f` (sliders look through empty squares only)? */
@@ -31,6 +31,7 @@ export const chess: PuzzleDef = {
     return L('Chess', 'Échecs');
   },
   category: 'cards',
+  genVersion: 2,
   get rules() {
     return L('White to move. Find the only mating line.', 'Aux blancs de jouer. Trouvez l’unique suite qui mate.');
   },
@@ -64,12 +65,12 @@ export const chess: PuzzleDef = {
         'Observez les cases autour du roi noir : lesquelles sont déjà contrôlées?',
       ),
       L(
-        'Checks are tempting, but in a mate in 2 the key move is often a quiet one.',
-        'Les échecs sont tentants, mais dans un mat en 2, le coup clé est souvent un coup tranquille.',
+        'Checks are tempting, but in a mate in 2 the key move is often a quiet one, and on Expert and Master almost always.',
+        'Les échecs sont tentants, mais dans un mat en 2, le coup clé est souvent un coup tranquille, et presque toujours en Expert et Maître.',
       ),
     ],
   }),
-  par: (d) => byLevel(d, [30, 45, 90, 120, 150]),
+  par: (d) => byLevel(d, [30, 45, 90, 150, 210]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const puzzle = generate(rng, d);
@@ -225,11 +226,32 @@ export const chess: PuzzleDef = {
       }
       const nb = apply(cur, target);
       if (left() === 2) {
+        const mover = name(t, nb);
+        const piece = mover[0].toUpperCase() + mover.slice(1);
+        const replies = legal(nb, false).length;
+        const enPiece = `${piece} to ${sqName(t)}`,
+          frPiece = `${piece} en ${sqName(t)}`;
+        const why = inCheck(nb, false)
+          ? replies === 1
+            ? L(
+                `${enPiece}: check, and Black has a single legal reply. A mate follows.`,
+                `${frPiece} : échec, et les noirs n’ont qu’une seule réponse permise. Le mat suit.`,
+              )
+            : L(
+                `${enPiece}: check. Black has ${replies} legal replies, and each one allows a mate.`,
+                `${frPiece} : échec. Les noirs ont ${replies} réponses permises, et chacune permet un mat.`,
+              )
+          : cur[t] < 0
+            ? L(
+                `${enPiece}, taking the ${name(t)}: it isn’t check, but whatever Black replies, a mate follows.`,
+                `${frPiece}, en prenant ${cur[t] === -4 || cur[t] === -5 ? 'la' : 'le'} ${name(t)} : ce n’est pas échec, mais peu importe la réponse des noirs, le mat suit.`,
+              )
+            : L(
+                `${enPiece}: a quiet move, with no check. Whatever Black replies, a mate follows.`,
+                `${frPiece} : un coup tranquille, sans échec. Peu importe la réponse des noirs, le mat suit.`,
+              );
         return {
-          text: L(
-            `${name(t, nb)[0].toUpperCase() + name(t, nb).slice(1)} to ${sqName(t)}: a quiet move that takes away the king’s squares. Whatever Black replies, a mate follows.`,
-            `${name(t, nb)[0].toUpperCase() + name(t, nb).slice(1)} en ${sqName(t)} : un coup tranquille qui enlève ses cases au roi. Peu importe la réponse des noirs, le mat suit.`,
-          ),
+          text: why,
           why: [cells[kSq]],
           at: [cells[t]],
           play: () => tap(t),
@@ -255,7 +277,12 @@ export const chess: PuzzleDef = {
           if (w != null) by.set(w, [...(by.get(w) ?? []), sq]);
         }
       const list = (sqs: number[]) =>
-        sqs.length < 2 ? sqName(sqs[0]) : `${sqs.slice(0, -1).map(sqName).join(', ')} ${L('and', 'et')} ${sqName(sqs[sqs.length - 1])}`;
+        sqs.length < 2
+          ? sqName(sqs[0])
+          : `${sqs
+              .slice(0, -1)
+              .map((q) => sqName(q))
+              .join(', ')} ${L('and', 'et')} ${sqName(sqs[sqs.length - 1])}`;
       const piece = name(t, nb);
       const guard = [...by].find(([, sqs]) => sqs.includes(t))?.[0];
       const fe = nb[t] === 4 || nb[t] === 5 ? 'e' : '';
