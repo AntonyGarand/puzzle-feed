@@ -178,8 +178,7 @@ function audit(rootSel) {
     const interactive = el.matches('button, [role="button"], input, select, [tabindex="0"]');
     if (interactive) {
       const name = el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent.trim() || el.getAttribute('aria-labelledby');
-      // Board cells are reported once per board (NAMES=1 lists them all).
-      if (!name && (window.__a11yNames || !el.closest('.puzzle'))) push('name', el, 1, 0, [0, 0, 0], [0, 0, 0]);
+      if (!name) push('name', el, 1, 0, [0, 0, 0], [0, 0, 0]);
       if ((r.width < 24 || r.height < 24) && !el.closest('.grid, svg'))
         push('target', el, 24, Math.min(r.width, r.height), [0, 0, 0], [0, 0, 0]);
     }
@@ -216,7 +215,6 @@ for (const theme of themes) {
       await page.waitForSelector('.card .puzzle');
       await pickLevel(page, lv);
       await page.waitForTimeout(350);
-      if (process.env.NAMES) await page.evaluate(() => (window.__a11yNames = true));
       const probs = await page.evaluate(audit, '.card');
       // collapse identical problems
       const uniq = new Map();

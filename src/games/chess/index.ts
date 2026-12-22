@@ -135,6 +135,8 @@ export const chess: PuzzleDef = {
         if (targets.has(sq)) cls += p ? ' tgt cap' : ' tgt';
         if (last >= 0 && (sq === from(last) || sq === to(last))) cls += ' last';
         el.className = cls;
+        const side = p > 0 ? L('white', 'blancs') : L('black', 'noirs');
+        el.setAttribute('aria-label', sqName(sq) + (p ? L(` ${side} ${pieceName(p)}`, ` ${pieceName(p)} des ${side}`) : ''));
         const kids: HTMLElement[] = [];
         if (p) kids.push(h('span', { class: p > 0 ? 'pw' : 'pb' }, GLYPH[Math.abs(p)]));
         if (sq >> 3 === 7) kids.push(h('span', { class: 'co', 'aria-hidden': 'true' }, sqName(sq)[0]));

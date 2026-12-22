@@ -122,6 +122,14 @@ export const pipes: PuzzleDef = {
     });
 
     const cur = (i: number) => rot(base[i], turns[i]);
+    /** For screen readers: the sides a tile opens to. */
+    const openings = (m: number) =>
+      L('opens ', 'ouverte ') +
+      DIRS.flatMap((dd) =>
+        m & dd.bit
+          ? [dd.dr < 0 ? L('up', 'en haut') : dd.dr > 0 ? L('down', 'en bas') : dd.dc > 0 ? L('right', 'à droite') : L('left', 'à gauche')]
+          : [],
+      ).join(', ');
     const render = () => {
       const lit = new Set<number>([src]);
       const q = [src];
@@ -150,7 +158,10 @@ export const pipes: PuzzleDef = {
           }
         }
       }
-      cells.forEach((el, i) => el.classList.toggle('lit', lit.has(i)));
+      cells.forEach((el, i) => {
+        el.classList.toggle('lit', lit.has(i));
+        el.setAttribute('aria-label', (i === src ? L('source, ', 'source, ') : '') + openings(cur(i)));
+      });
       svgs.forEach((svg, i) => (svg.style.transform = `rotate(${turns[i] * 90}deg)`));
       ctx.status(L(`${lit.size} / ${n * n} connected`, `${lit.size} / ${n * n} reliées`));
       return lit.size === n * n && loose === 0;
