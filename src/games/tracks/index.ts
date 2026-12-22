@@ -12,6 +12,7 @@ export const tracks: PuzzleDef = {
     return L('Tracks', 'Tracé');
   },
   category: 'paths',
+  genVersion: 2,
   undo: true,
   get rules() {
     return L('Draw A to B. Edge numbers count path cells per line.', 'Tracez de A à B. Les chiffres comptent les cases par ligne.');
@@ -64,14 +65,14 @@ export const tracks: PuzzleDef = {
     const rowEls = pz.rowCounts.map((v) => countClue('clue', v));
     const grid = board(n, n, 'tracks-grid');
     const cells = Array.from({ length: N }, (_, i) => {
-      const el = h('div', { class: 'cell', 'data-i': i }, i === a ? 'A' : i === b ? 'B' : '');
+      const el = h('div', { class: 'cell', 'data-i': i }, i === a || i === b ? h('span', { class: 'station' }, i === a ? 'A' : 'B') : null);
       grid.append(el);
       return el;
     });
     const svg = s('svg', { class: 'tracks-line', viewBox: `0 0 ${n} ${n}`, 'aria-hidden': 'true' });
-    const under = s('polyline', { class: 'under' });
-    const over = s('polyline', { class: 'over' });
-    svg.append(under, over);
+    // Sleepers, then the two rails with the bed between them, then the sleepers seen between the rails.
+    const layers = ['ties', 'under', 'over', 'ties in'].map((c) => s('polyline', { class: c }));
+    svg.append(...layers);
     grid.append(svg);
     const wrap = h(
       'div',
@@ -106,8 +107,7 @@ export const tracks: PuzzleDef = {
       const atB = trail[trail.length - 1] === b;
       if (atB) ptsList.push(exitSide === 'bottom' ? [(b % n) + 0.5, n] : [n, Math.floor(b / n) + 0.5]);
       const str = ptsList.map((p) => p.join(',')).join(' ');
-      under.setAttribute('points', str);
-      over.setAttribute('points', str);
+      for (const el of layers) el.setAttribute('points', str);
       const missing = pz.givens.filter((g) => !on.has(g)).length;
       const len = trail.length;
       ctx.status(

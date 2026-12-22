@@ -69,11 +69,20 @@
 [data-puzzle='tracks'] .tracks-grid .cell.on {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
-[data-puzzle='tracks'] .tracks-grid .cell.end {
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 1px 3px;
-  font-size: calc(var(--board) / var(--cols) * 0.26);
+/* a station: a round sign over the track */
+[data-puzzle='tracks'] .station {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 76%;
+  height: 76%;
+  border: var(--cbw) solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-tone);
+  font-size: max(14px, calc(var(--board) / var(--cols) * 0.42));
+  font-weight: 700;
   line-height: 1;
 }
 [data-puzzle='tracks'] .tracks-grid .cell.given::after {
@@ -94,14 +103,21 @@
 }
 [data-puzzle='tracks'] .tracks-line polyline {
   fill: none;
-  stroke-linecap: round;
   stroke-linejoin: round;
+}
+[data-puzzle='tracks'] .tracks-line .ties {
+  stroke: var(--ink);
+  stroke-width: 0.52;
+  stroke-dasharray: 0.09 0.16;
+}
+[data-puzzle='tracks'] .tracks-line .ties.in {
+  stroke-width: 0.2;
 }
 [data-puzzle='tracks'] .tracks-line .under {
   stroke: var(--ink);
-  stroke-width: 0.3;
+  stroke-width: 0.36;
 }
 [data-puzzle='tracks'] .tracks-line .over {
-  stroke: var(--accent);
-  stroke-width: 0.16;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--cell));
+  stroke-width: 0.22;
 }
