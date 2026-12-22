@@ -20,7 +20,6 @@ export const tilt: PuzzleDef = {
     return L('Tilt', 'Bascule');
   },
   category: 'moves',
-  offByDefault: true,
   get rules() {
     return L('Tilt the board to drop each marble in its hole.', 'Inclinez le plateau : chaque bille dans son trou.');
   },
