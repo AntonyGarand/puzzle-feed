@@ -97,6 +97,14 @@ describe('gems', () => {
       }
   });
 
+  it('gives fewer spare moves on each level from Hard up', () => {
+    const spare = LEVELS.map((d) => {
+      const P = genGems(new Rng(d), d);
+      return P.limit ? P.limit - P.best : Infinity;
+    });
+    expect(spare).toEqual([Infinity, Infinity, 8, 5, 2]);
+  });
+
   it('reports a gem walled off by rocks as unreachable', () => {
     const cell = new Uint8Array(9);
     for (const i of [1, 3, 5, 7]) cell[i] = ROCK;

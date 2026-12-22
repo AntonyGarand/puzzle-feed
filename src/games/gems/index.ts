@@ -63,6 +63,7 @@ export const gems: PuzzleDef = {
     return L('Gems', 'Gemmes');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Slide on ice in 8 directions. Grab gems, dodge mines.', 'Glissez en 8 directions : gemmes oui, mines non.');
   },
@@ -89,8 +90,8 @@ export const gems: PuzzleDef = {
         'Dès le niveau Moyen, des mines parsèment la glace. Si vous glissez dessus, vous perdez un cœur et revenez au début de cette glissade. Trois cœurs perdus, c’est l’échec.',
       ),
       L(
-        'On Expert and Master, moves are limited (shown as 3/12). Undo takes back your last move and Restart puts you back at the start, but neither gives back a lost heart.',
-        'En Expert et Maître, les coups sont limités (affichés 3/12). Annuler reprend votre dernier coup et Repartir vous ramène au départ, mais aucun des deux ne rend un cœur perdu.',
+        'From Hard up, moves are limited (shown as 3/12). Undo takes back your last move and Restart puts you back at the start, but neither gives back a lost heart.',
+        'À partir de Difficile, les coups sont limités (affichés 3/12). Annuler reprend votre dernier coup et Repartir vous ramène au départ, mais aucun des deux ne rend un cœur perdu.',
       ),
     ],
     tips: [
