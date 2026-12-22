@@ -187,6 +187,7 @@ export const copyPaste: PuzzleDef = {
   },
   category: 'moves',
   offByDefault: true,
+  genVersion: 2,
   get rules() {
     return L('Copy blocks and paste them to match the target.', 'Copiez des blocs et collez-les pour imiter la cible.');
   },
@@ -232,15 +233,17 @@ export const copyPaste: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [4, 5, 6, 6, 7]);
-    const k = byLevel(d, [2, 2, 2, 3, 3]);
+    const k = byLevel(d, [2, 2, 3, 3, 3]);
     const count = byLevel(d, [1, 2, 2, 3, 3]);
     const turns = d >= 3;
     const flips = d >= 4;
-    /** Mark cells that still differ from the target (easier levels only). */
-    const marks = d <= 3;
+    // Hard adds turns and a third colour, Expert a third paste and mirroring; Master takes away the
+    // spare paste and the marks.
+    /** Mark cells that still differ from the target. */
+    const marks = d <= 4;
     const { start, ops, path } = generate(rng, n, k, count, turns, flips);
     const target = path[path.length - 1];
-    const limit = ops.length + byLevel(d, [1, 1, 1, 0, 0]);
+    const limit = ops.length + byLevel(d, [1, 1, 1, 1, 0]);
 
     let g = start;
     let hist: number[][] = [];
