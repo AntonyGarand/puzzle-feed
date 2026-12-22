@@ -4,19 +4,8 @@ import type { Rng } from '../../core/rng';
 import { byLevel, type PuzzleDef } from '../../core/types';
 import { h } from '../../ui/dom';
 import { latinEntry, latinEntrySteps } from '../../kits/latin/entry';
-import {
-  and,
-  cap,
-  entryPlace,
-  entryVals,
-  isAre,
-  lineHUnits,
-  makeCheck,
-  makeHint,
-  or,
-  type Broken,
-  type HintOpts,
-} from '../../kits/sudoku/hint';
+import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type Broken, type HintOpts } from '../../kits/sudoku/hint';
+import { and, cap, isAre, or } from '../../kits/sudoku/words';
 import { latinConflicts, latinUnique, randomLatin, revealLatin, type Table } from '../../kits/latin/solver';
 
 type Op = '+' | '−' | '×' | '÷' | '';
@@ -228,7 +217,7 @@ export const mathCages: PuzzleDef = {
         cellEls[i] = el;
       },
     });
-    const label = (c: Cage) => L(`The “${c.target}${c.op}” cage`, `La cage « ${c.target}${c.op} »`);
+    const label = (c: Cage) => L(`the “${c.target}${c.op}” cage`, `la cage « ${c.target}${c.op} »`);
     /** "1 + 3", "3 − 1", "2 × 2 × 3"… */
     const show = (c: Cage, vs: number[]) => {
       const sorted = vs.toSorted((a, b) => (c.op === '−' || c.op === '÷' ? b - a : a - b));
@@ -261,8 +250,8 @@ export const mathCages: PuzzleDef = {
           const whole = Number.isInteger(res);
           return {
             text: L(
-              `${label(c)} needs ${c.target}, but ${show(c, vs)}${whole ? ` = ${res}` : ' isn’t a whole number'}.`,
-              `${label(c)} doit donner ${c.target}, mais ${show(c, vs)}${whole ? ` = ${res}` : ' ne tombe pas juste'}.`,
+              `${cap(label(c))} needs ${c.target}, but ${show(c, vs)}${whole ? ` = ${res}` : ' isn’t a whole number'}.`,
+              `${cap(label(c))} doit donner ${c.target}, mais ${show(c, vs)}${whole ? ` = ${res}` : ' ne tombe pas juste'}.`,
             ),
             why,
             at: c.cells,
@@ -277,8 +266,8 @@ export const mathCages: PuzzleDef = {
         const left = m - filled.length;
         return {
           text: L(
-            `${label(c)} needs ${c.target}: with ${and(have)} in it, no number${left > 1 ? 's' : ''} in the other cell${left > 1 ? 's' : ''} can get there.`,
-            `${label(c)} doit donner ${c.target} : avec ${and(have)}, aucun chiffre dans ${left > 1 ? 'les autres cases' : 'l’autre case'} ne peut y arriver.`,
+            `${cap(label(c))} needs ${c.target}: with ${and(have)} in it, no number${left > 1 ? 's' : ''} in the other cell${left > 1 ? 's' : ''} can get there.`,
+            `${cap(label(c))} doit donner ${c.target} : avec ${and(have)}, aucun chiffre dans ${left > 1 ? 'les autres cases' : 'l’autre case'} ne peut y arriver.`,
           ),
           why,
           at: filled,
@@ -292,9 +281,9 @@ export const mathCages: PuzzleDef = {
       sol,
       cells: cellEls,
       units: lineHUnits(n),
+      clues: cages.flatMap((c, k) => (c.op === '' ? [] : [{ ...tables[k], els: [cellEls[c.cells[0]]], name: label(c) }])),
       vals: entryVals(inst),
       place: entryPlace(inst, cellEls),
-      scope: ['its row, column and cage', 'sa rangée, sa colonne et sa cage'],
       pre: {
         // A lone number is given away.
         single(k) {
@@ -345,12 +334,12 @@ export const mathCages: PuzzleDef = {
               return {
                 text: excl.length
                   ? L(
-                      `${label(c)} can only be ${or(opts)}. ${cap(and(excl))} ${isAre(excl)} already in ${w.where}, so this cell is ${v}.`,
-                      `${label(c)} ne peut être que ${or(opts)}. ${cap(and(excl))} ${isAre(excl)} déjà dans ${w.where} : cette case vaut donc ${v}.`,
+                      `${cap(label(c))} can only be ${or(opts)}. ${cap(and(excl))} ${isAre(excl)} already in ${w.where}, so this cell is ${v}.`,
+                      `${cap(label(c))} ne peut être que ${or(opts)}. ${cap(and(excl))} ${isAre(excl)} déjà dans ${w.where} : cette case vaut donc ${v}.`,
                     )
                   : L(
-                      `${label(c)} can only be ${or(opts)}, so this cell is ${v}.`,
-                      `${label(c)} ne peut être que ${or(opts)} : cette case vaut donc ${v}.`,
+                      `${cap(label(c))} can only be ${or(opts)}, so this cell is ${v}.`,
+                      `${cap(label(c))} ne peut être que ${or(opts)} : cette case vaut donc ${v}.`,
                     ),
                 why: [...new Set([head, ...known, ...w.els])],
                 at: [i],

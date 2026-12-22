@@ -4,7 +4,8 @@ import { byLevel, type PuzzleDef } from '../../core/types';
 import { h } from '../../ui/dom';
 import { edgeClasses, entryGame, entryHelpSteps } from '../../kits/sudoku/entry';
 import { neighbours } from '../../kits/sudoku/regions';
-import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type HUnit, type HintOpts } from '../../kits/sudoku/hint';
+import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type HintOpts } from '../../kits/sudoku/hint';
+import { unitName, type HUnit } from '../../kits/sudoku/words';
 import { lineUnits, revealUntilUnique, solve, type Problem, type Unit } from '../../kits/sudoku/solver';
 
 const BOX: Record<number, [number, number]> = { 4: [2, 2], 6: [2, 3], 9: [3, 3] };
@@ -144,9 +145,38 @@ export const killerSudoku: PuzzleDef = {
         ...Array.from({ length: n }, (_, b): HUnit => ({ kind: 'box', full: true, cells: box.flatMap((x, i) => (x === b ? [i] : [])) })),
         ...live.map((cells, k): HUnit => ({ kind: 'cage', cells, sum: sums[k], clue: [cellEls[head[k]]] })),
       ],
+      post: {
+        // A row, column or box always adds up to the same total: the cages inside it give away a lone cell.
+        total(k) {
+          const all = (n * (n + 1)) / 2;
+          for (const u of k.units) {
+            if (!u.full) continue;
+            const inside = live.flatMap((c, t) => (c.every((i) => u.cells.includes(i)) ? [t] : []));
+            const covered = new Set(inside.flatMap((t) => live[t]));
+            const rest = u.cells.filter((i) => !covered.has(i));
+            const open = rest.filter((i) => !k.vals[i]);
+            if (!inside.length || open.length !== 1 || inside.every((t) => live[t].every((i) => k.vals[i] > 0))) continue;
+            const known = rest.filter((i) => k.vals[i] > 0);
+            const parts = [...inside.map((t) => sums[t]), ...known.map((i) => k.vals[i])];
+            const got = parts.reduce((a, b) => a + b, 0);
+            const v = all - got;
+            const name = unitName(u);
+            const list = parts.length > 1 ? `${parts.join(' + ')} = ${got}` : `${got}`;
+            return {
+              text: L(
+                `Every row, column and box adds up to ${all}. In ${name}, the full cages${known.length ? ' and the numbers outside them' : ''} make ${list}, so the last cell is ${all} − ${got} = ${v}.`,
+                `Chaque rangée, colonne et bloc fait ${all}. Dans ${name}, les cages entières${known.length ? ' et les chiffres hors de celles-ci' : ''} font ${list} : la dernière case vaut donc ${all} − ${got} = ${v}.`,
+              ),
+              why: [...inside.flatMap((t) => live[t]), ...known].map((i) => cellEls[i]),
+              at: open,
+              moves: [[open[0], v]],
+            };
+          }
+          return null;
+        },
+      },
       vals: entryVals(inst),
       place: entryPlace(inst, cellEls),
-      scope: ['its row, column, box and cage', 'sa rangée, sa colonne, son bloc et sa cage'],
     };
     inst.hint = makeHint(assist);
     inst.check = makeCheck(assist);

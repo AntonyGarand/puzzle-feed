@@ -2,9 +2,9 @@ import './style.css';
 import { L } from '../../core/i18n';
 import { byLevel, type PuzzleDef } from '../../core/types';
 import { edgeClasses, entryGame, entryHelpSteps } from '../../kits/sudoku/entry';
-import { jigsawRegions, regionTints } from '../../kits/sudoku/regions';
+import { regionTints } from '../../kits/sudoku/regions';
 import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type HintOpts } from '../../kits/sudoku/hint';
-import { digHoles, lineUnits, solve, type Problem } from '../../kits/sudoku/solver';
+import { genJigsaw } from './gen';
 
 export const jigsawSudoku: PuzzleDef = {
   id: 'jigsaw-sudoku',
@@ -13,6 +13,7 @@ export const jigsawSudoku: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Each number once per row, column and outlined shape.', 'Chaque chiffre une fois par rangée, colonne et forme.');
   },
@@ -43,39 +44,10 @@ export const jigsawSudoku: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [45, 100, 170, 300, 480]),
+  par: (d) => byLevel(d, [45, 100, 170, 340, 600]),
   create(ctx) {
     const { rng, difficulty: d } = ctx;
-    const n = byLevel(d, [5, 6, 7, 8, 9]);
-    const holes = byLevel(d, [13, 21, 31, 42, 54]);
-
-    let region: number[] = [];
-    let problem: Problem | null = null;
-    let sol: number[] = [];
-    for (let attempt = 0; attempt < 40; attempt++) {
-      region = jigsawRegions(n, rng);
-      const units = lineUnits(n);
-      for (let k = 0; k < n; k++) units.push({ cells: region.flatMap((r, i) => (r === k ? [i] : [])) });
-      const p: Problem = { size: n * n, maxDigit: n, units };
-      const g = new Array(n * n).fill(0);
-      const r = solve(p, g, 1, 3000, rng);
-      if (r.count === 1 && !r.aborted) {
-        problem = p;
-        sol = g;
-        break;
-      }
-    }
-    if (!problem) {
-      // Fallback: rows as regions trivially fail; use a cyclic Latin square with row-band regions shifted.
-      region = Array.from({ length: n * n }, (_, i) => Math.floor(i / n));
-      const units = lineUnits(n);
-      const p: Problem = { size: n * n, maxDigit: n, units };
-      sol = Array.from({ length: n * n }, (_, i) => ((Math.floor(i / n) + (i % n)) % n) + 1);
-      problem = p;
-    }
-    const puzzle = [...sol];
-    digHoles(problem, puzzle, holes, 4000, rng);
-
+    const { n, region, problem, sol, puzzle } = genJigsaw(d, rng);
     const tint = regionTints(n, region);
     const cells: Element[] = [];
     const inst = entryGame({
@@ -103,7 +75,6 @@ export const jigsawSudoku: PuzzleDef = {
       ],
       vals: entryVals(inst),
       place: entryPlace(inst, cells),
-      scope: ['its row, column and shape', 'sa rangée, sa colonne et sa forme'],
     };
     inst.hint = makeHint(assist);
     inst.check = makeCheck(assist);
