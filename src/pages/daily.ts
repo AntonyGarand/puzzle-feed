@@ -1,3 +1,4 @@
+import { telemetry } from '../core/analytics';
 import { completedLevels, dailyDate, dailyStats, getDaily, isComplete } from '../core/daily';
 import { shiftDate } from '../core/days';
 import { L, localeTag, P } from '../core/i18n';
@@ -9,6 +10,8 @@ import { dailyShareText } from '../core/daily-share';
 import { shareText } from '../ui/share';
 
 let selected: Difficulty | null = null;
+/** Lists already reported as opened (`date:level`) on this page load. */
+const opened = new Set<string>();
 
 /** Long form of a YYYY-MM-DD date in the current locale. */
 const fmtDate = (date: string, opts: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' }) => {
@@ -24,6 +27,14 @@ export function renderDaily(el: HTMLElement, defs: PuzzleDef[], level?: Difficul
   const list = getDaily(date, lvl, defs);
   const st = dailyStats(date);
   const done = new Set(completedLevels(date));
+  if (!opened.has(`${date}:${lvl}`)) {
+    opened.add(`${date}:${lvl}`);
+    telemetry.track('daily.open', {
+      'daily.level': lvl,
+      'daily.solved': list.filter((e) => e.o === 'solved').length,
+      'daily.streak': st.streak,
+    });
+  }
 
   const tile = (label: string, value: string | number) =>
     h('div', { class: 'stat' }, h('div', { class: 'stat-v' }, value), h('div', { class: 'stat-l' }, label));

@@ -97,6 +97,16 @@ describe('daily lists', () => {
     expect(getProfile().daily['2026-11-20'][1]![0]).toMatchObject({ o: 'solved', ms: 20_000, m: 1, tries: 3 });
   });
 
+  it('tells when a list was just completed, once', () => {
+    const date = '2026-11-20';
+    getDaily(date, 1, PUZZLES);
+    const solve = (i: number) => recordDaily(date, 1, i, 'solved', 1_000, 0);
+    expect([0, 1, 2, 3].map(solve)).toEqual([false, false, false, false]);
+    expect(recordDaily(date, 1, 4, 'failed', 1_000, 0)).toBe(false);
+    expect(solve(4)).toBe(true);
+    expect(solve(4)).toBe(false);
+  });
+
   it('counts daily solves in stats but never in auto-levelling', () => {
     for (let i = 0; i < 3; i++) record('a', { d: 1, o: 'solved', ms: 1_000, m: 0, dy: true }, 30_000);
     expect(stats('a').solved).toBe(3);

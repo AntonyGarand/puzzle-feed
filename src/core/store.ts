@@ -648,10 +648,22 @@ export function dailyList(date: string, level: Difficulty, make: () => { id: str
   return day[level];
 }
 
-/** Record the end of an attempt at a daily puzzle. A solve sticks; later attempts don't overwrite it. */
-export function recordDaily(date: string, level: Difficulty, index: number, o: 'solved' | 'failed' | 'skipped', ms: number, m: number) {
-  const e = profile.daily[date]?.[level]?.[index];
-  if (!e) return;
+/**
+ * Record the end of an attempt at a daily puzzle. A solve sticks; later attempts don't overwrite it.
+ * True when it was the list's last unsolved puzzle.
+ */
+export function recordDaily(
+  date: string,
+  level: Difficulty,
+  index: number,
+  o: 'solved' | 'failed' | 'skipped',
+  ms: number,
+  m: number,
+): boolean {
+  const list = profile.daily[date]?.[level];
+  const e = list?.[index];
+  if (!list || !e) return false;
+  const last = e.o !== 'solved' && o === 'solved' && list.every((x) => x === e || x.o === 'solved');
   e.tries = (e.tries ?? 0) + 1;
   if (e.o !== 'solved') {
     if (o === 'solved') Object.assign(e, { o, ms, m, at: Date.now() });
@@ -659,6 +671,7 @@ export function recordDaily(date: string, level: Difficulty, index: number, o: '
   }
   save();
   emit('record');
+  return last;
 }
 
 /** Best results of `id`'s pack tier `level`, by puzzle index (missing or null = not solved). */
