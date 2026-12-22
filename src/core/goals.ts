@@ -1,7 +1,8 @@
 import { CATEGORIES, type CategoryId } from './categories';
-import { dailyStats, shiftDate } from './daily';
+import { dailyStats } from './daily';
+import { dayKey, shiftDate } from './days';
 import { L, P } from './i18n';
-import { dayKey, getProfile, setGoalState, totalXp, type Profile } from './store';
+import { getProfile, setGoalState, totalXp, type Profile } from './store';
 import type { PuzzleDef } from './types';
 import { xpLevel } from './xp';
 

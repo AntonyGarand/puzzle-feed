@@ -1,5 +1,5 @@
 import { CATEGORIES } from '../core/categories';
-import { setDefaultOff } from '../core/store';
+import { registerGames } from '../core/store';
 import type { PuzzleDef } from '../core/types';
 
 /**
@@ -18,4 +18,4 @@ const catOrder = (d: PuzzleDef) => CATEGORIES.findIndex((c) => c.id === d.catego
 
 export const PUZZLES: PuzzleDef[] = [...found.values()].sort((a, b) => catOrder(a) - catOrder(b) || a.name.localeCompare(b.name));
 
-setDefaultOff(PUZZLES.filter((d) => d.offByDefault).map((d) => d.id));
+registerGames(PUZZLES);

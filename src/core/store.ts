@@ -1,4 +1,6 @@
-import type { Difficulty } from './types';
+import { dayKey, streakAt } from './days';
+import { judge, seedLevel, type Judged, type SkillEvent } from './skill';
+import { LEVELS, type Difficulty, type PuzzleDef } from './types';
 import { xpGains, type XpOutcome } from './xp';
 
 type Outcome = 'solved' | 'failed' | 'skipped';
@@ -24,6 +26,15 @@ export interface Result {
   pk?: true;
   /** Played outside the feed (Games tab): counts in stats and auto-levelling, never in the solve streak. */
   lb?: true;
+  /** Skipped before the first move: a sign of taste only, never a miss. */
+  un?: true;
+}
+
+/** A started feed puzzle the player scrolled away from: a miss for auto-levelling, until they finish it. */
+interface Quit {
+  d: Difficulty;
+  seed: number;
+  at: number;
 }
 
 /** One puzzle of a daily list, with the player's progress on it. */
@@ -54,13 +65,24 @@ export interface PackEntry {
   m: number;
 }
 
+/** How a game is set up: its current level and how often the feed deals it. */
 export interface TypePrefs {
   level: Difficulty;
   /** true once the player picked a level by hand: auto-levelling stops for this puzzle. */
   manual: boolean;
   weight: Weight;
+}
+
+/** What the profile keeps of a game's settings. Read them through `prefs()`: they only count once set. */
+interface StoredPrefs extends TypePrefs {
   /** Timestamp of the last level change; only results after it count for auto-levelling. */
   since: number;
+  /** `level` comes from this game's own results or the player's pick. Without it, it's worked out from other games. */
+  own?: true;
+  /** `weight` was picked by the player. Without it, the game's default applies. */
+  picked?: true;
+  /** The last level drop came from leaving these puzzles: solving one of them takes it back. */
+  drop?: { seeds: number[]; from: Difficulty; since: number };
 }
 
 export interface TypeStats {
@@ -83,6 +105,8 @@ export interface TypeStats {
   day?: string;
   /** When the player last scrolled away from a started, unfinished feed puzzle (latest 10), for the feed's taste. */
   left?: number[];
+  /** Puzzles left after a real try (latest 5). Finishing one removes it: the result counts instead. */
+  quits?: Quit[];
 }
 
 export interface Profile {
@@ -99,14 +123,19 @@ export interface Profile {
   zen?: boolean;
   /** The feed learns which games the player finishes or skips (absent = on). */
   taste?: boolean;
+  /** Where games without results of their own start, at least (see `prefs`). */
   startLevel: Difficulty;
-  types: Record<string, TypePrefs>;
+  /** When the player last picked `startLevel`: only results after it can raise unplayed games above it. */
+  startAt?: number;
+  types: Record<string, StoredPrefs>;
+  /** 2: `types` entries say what was really set (`own`, `picked`). Older profiles are converted on load. */
+  typesV?: 2;
   stats: Record<string, TypeStats>;
   /** solved count per local day (YYYY-MM-DD) */
   days: Record<string, number>;
   /** Daily challenges by calendar date (YYYY-MM-DD). */
   daily: Record<string, DailyDay>;
-  /** Puzzles whose off-by-default was already applied, so turning one back on sticks. */
+  /** Games that were off by default at the last start (see `applyDefaults`). */
   offApplied?: string[];
   /**
    * XP earned per local day (`dayKey`) per game, for the progress charts. Profiles from before XP get
@@ -144,6 +173,8 @@ export interface RushRecord {
 }
 
 const KEY = 'puzzle-feed:v1';
+/** Where an unreadable profile is kept (followed by when), so it can be recovered by hand. */
+const BACKUP_KEY = 'puzzle-feed:backup:';
 
 function fresh(): Profile {
   return {
@@ -154,61 +185,155 @@ function fresh(): Profile {
     autoAdvance: true,
     startLevel: 1,
     types: {},
+    typesV: 2,
     stats: {},
     days: {},
     daily: {},
   };
 }
 
-function load(): Profile {
+const isObject = (v: unknown): v is object => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A stored or imported profile, brought up to date; null when it isn't one. */
+function parse(raw: string): Profile | null {
+  let p: Partial<Profile>;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      if (p && p.v === 1) return { ...fresh(), ...p };
-    }
+    p = JSON.parse(raw) as Partial<Profile>;
   } catch {
-    /* corrupt storage: start over */
+    return null;
+  }
+  if (!isObject(p) || p.v !== 1 || !isObject(p.types) || !isObject(p.stats)) return null;
+  const { typesV: _, ...blank } = fresh();
+  const out: Profile = { ...blank, ...p };
+  if (out.typesV !== 2) convertPrefs(out);
+  return out;
+}
+
+/**
+ * Profiles from before `typesV` hold an entry for every game the feed ever looked at, all at Easy whatever
+ * the starting level. Keep what the player really did: a level with results behind it or moved by hand, and
+ * a frequency other than the game's default.
+ */
+function convertPrefs(p: Profile) {
+  for (const [id, t] of Object.entries(p.types)) {
+    if (t.manual || (t.level !== 1 && t.level !== p.startLevel) || hasOwnResults(p.stats[id])) t.own = true;
+    // Off because the game is off by default isn't a choice; anything against the default is.
+    if (t.weight !== (p.offApplied?.includes(id) ? 0 : 2)) t.picked = true;
+  }
+  p.typesV = 2;
+}
+
+/** Any result that counts for auto-levelling (or that is too old to tell). */
+function hasOwnResults(s: TypeStats | undefined) {
+  return !!s && s.played > s.recent.filter((r) => !forLevel(r)).length;
+}
+
+/** The raw profile this tab last read or wrote, to notice another tab's changes. */
+let lastRaw: string | null = null;
+
+function readRaw(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function load(): Profile {
+  const raw = (lastRaw = readRaw());
+  if (raw == null) return fresh();
+  const p = parse(raw);
+  if (p) return p;
+  // Unreadable: set it aside before the first save overwrites it. Moving it (not copying) also fits when
+  // storage is nearly full, and keeps the next start from backing it up again.
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.setItem(BACKUP_KEY + Date.now(), raw);
+  } catch {
+    try {
+      localStorage.setItem(KEY, raw);
+    } catch {
+      /* storage unavailable: nothing more to do */
+    }
   }
   return fresh();
 }
 
+type GameInfo = Pick<PuzzleDef, 'id' | 'category' | 'par' | 'offByDefault'>;
+const registry = new Map<string, GameInfo>();
+
 let profile = load();
 
-const defaultOff = new Set<string>();
-
-/** Switch these puzzles off in the feed, once per profile: a player who turns one back on keeps it. */
-export function setDefaultOff(ids: string[]) {
-  for (const id of ids) defaultOff.add(id);
-  applyDefaultOff();
+/** Tell the store which games exist (called once, by the registry): their category, par times and defaults. */
+export function registerGames(defs: GameInfo[]) {
+  registry.clear();
+  for (const d of defs) registry.set(d.id, d);
+  changed();
+  if (applyDefaults()) save();
 }
 
-function applyDefaultOff() {
-  const done = (profile.offApplied ??= []);
-  let changed = false;
-  for (const id of defaultOff) {
-    if (done.includes(id)) continue;
-    prefs(id).weight = 0;
-    done.push(id);
-    changed = true;
-  }
-  if (changed) save();
+/**
+ * Note which games are off by default. A game that becomes opt-in later stays on for a player who already
+ * plays it; one that stops being opt-in comes on for everyone who never touched its switch.
+ */
+function applyDefaults(): boolean {
+  if (!registry.size) return false;
+  const off = [...registry.values()].filter((d) => d.offByDefault).map((d) => d.id);
+  const before = new Set(profile.offApplied);
+  for (const id of off)
+    if (!before.has(id) && !profile.types[id]?.picked && plays(profile.stats[id])) Object.assign(entry(id), { weight: 2, picked: true });
+  if (off.length === before.size && off.every((id) => before.has(id))) return false;
+  profile.offApplied = off;
+  return true;
 }
 
-type Listener = (kind: 'level' | 'weight' | 'profile' | 'record', id?: string) => void;
+/** The player has finished this game (solved or lost) by choice, not only as a daily or shared puzzle. */
+const plays = (s: TypeStats | undefined) =>
+  !!s &&
+  (s.recent.some((r) => r.o !== 'skipped' && !r.dy && !r.sh) || s.solved + s.failed > s.recent.filter((r) => r.o !== 'skipped').length);
+
+/** A level picked by hand: for a game, or (without an id) the starting level of unplayed games. */
+interface LevelPick {
+  from: Difficulty;
+  to: Difficulty | 'auto';
+}
+type Listener = (kind: 'level' | 'weight' | 'profile' | 'record', id?: string, pick?: LevelPick) => void;
 const listeners = new Set<Listener>();
 export const onChange = (fn: Listener) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
-const emit: Listener = (kind, id) => listeners.forEach((fn) => fn(kind, id));
+const emit: Listener = (kind, id, pick) => listeners.forEach((fn) => fn(kind, id, pick));
 
 function save() {
+  changed();
   try {
-    localStorage.setItem(KEY, JSON.stringify(profile));
+    const raw = JSON.stringify(profile);
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
   } catch {
     /* quota / private mode: keep in memory */
   }
+}
+
+/** Another tab saved the profile: take its version, so this tab's next save doesn't undo it. */
+function syncTabs() {
+  const raw = readRaw();
+  if (raw == null || raw === lastRaw) return;
+  const p = parse(raw);
+  if (!p) return; // damaged: the copy in memory is better
+  lastRaw = raw;
+  profile = p;
+  applyDefaults();
+  changed();
+  emit('profile');
+  emit('level');
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => e.key === KEY && syncTabs());
+  // A frozen or cached tab gets no storage events: check when it comes back.
+  window.addEventListener('pageshow', syncTabs);
+  document.addEventListener('visibilitychange', () => !document.hidden && syncTabs());
 }
 
 export const getProfile = () => profile;
@@ -216,9 +341,12 @@ export const getProfile = () => profile;
 export function update(
   patch: Partial<Pick<Profile, 'name' | 'theme' | 'style' | 'autoAdvance' | 'symbols' | 'zen' | 'taste' | 'startLevel' | 'weekly'>>,
 ) {
+  const from = profile.startLevel;
   Object.assign(profile, patch);
+  if (patch.startLevel) profile.startAt = Date.now();
   save();
   emit('profile');
+  if (patch.startLevel) emit('level', undefined, { from, to: patch.startLevel });
 }
 
 /** Store goal unlocks (see core/goals.ts). Saves without notifying: nothing else depends on them. */
@@ -228,9 +356,71 @@ export function setGoalState(goals: Record<string, number>, weeklyDone: string |
   save();
 }
 
-export function prefs(id: string): TypePrefs {
-  return (profile.types[id] ??= { level: profile.startLevel, manual: false, weight: 2, since: Date.now() });
+/**
+ * A game's level, and how often the feed deals it. Reading never stores anything: a game without results of
+ * its own (and whose level wasn't picked by hand) follows the starting level and what the player proved in
+ * other games (core/skill.ts), and a frequency the player never touched follows the game's default.
+ */
+export function prefs(id: string): Readonly<TypePrefs> {
+  const p = profile.types[id] as StoredPrefs | undefined;
+  return {
+    level: p?.own ? p.level : startFor(id),
+    manual: !!p?.manual,
+    weight: p?.picked ? p.weight : registry.get(id)?.offByDefault ? 0 : 2,
+  };
 }
+
+/** The stored settings of a game, created from its current ones to be changed. */
+const entry = (id: string): StoredPrefs => (profile.types[id] ??= { ...prefs(id), since: 0 });
+
+/** The entry of a game whose level is now its own, starting from `level` (default: where it stands). */
+function ownLevel(id: string, at: number, level = prefs(id).level): StoredPrefs {
+  const p = entry(id);
+  if (!p.own) Object.assign(p, { level, since: at, own: true });
+  return p;
+}
+
+let events: SkillEvent[] | null = null;
+const starts = new Map<string, Difficulty>();
+
+/** Forget the levels worked out from results: something they depend on changed. */
+function changed() {
+  events = null;
+  starts.clear();
+}
+
+/** The level an unplayed game starts at. */
+function startFor(id: string): Difficulty {
+  const category = registry.get(id)?.category ?? '';
+  let level = starts.get(category);
+  if (!level) starts.set(category, (level = seedLevel((events ??= skillEvents()), category, profile.startLevel)));
+  return level;
+}
+
+/** Every game's results and leaves that count for levelling, oldest first. */
+function skillEvents(): SkillEvent[] {
+  const from = profile.startAt ?? 0;
+  const out: SkillEvent[] = [];
+  for (const [id, s] of Object.entries(profile.stats)) {
+    const g = registry.get(id);
+    if (!g) continue;
+    for (const e of levelEvents(s)) if (e.at > from) out.push({ category: g.category, d: e.d, at: e.at, how: judge(e, g.par(e.d) * 1000) });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+type LevelEvent = Pick<Result, 'd' | 'o' | 'ms' | 'm' | 'hn' | 'at'>;
+
+/** Results that move auto-levelling: not shared, daily or pack puzzles, nor untouched skips. */
+function forLevel(r: Omit<Result, 'at'>) {
+  return !r.sh && !r.dy && !r.pk && !r.un;
+}
+
+/** A game's results that count for levelling, plus the puzzles left unfinished (as misses), oldest first. */
+const levelEvents = (s: TypeStats): LevelEvent[] =>
+  [...s.recent.filter(forLevel), ...(s.quits ?? []).map((q): LevelEvent => ({ d: q.d, o: 'failed', ms: 0, m: 0, at: q.at }))].sort(
+    (a, b) => a.at - b.at,
+  );
 
 export function stats(id: string): TypeStats {
   const s = (profile.stats[id] ??= { played: 0, solved: 0, failed: 0, skipped: 0, time: 0, best: {}, recent: [] });
@@ -280,7 +470,9 @@ export function totalXp(): number {
 
 /** Set a fixed level (manual) or hand control back to auto-levelling. */
 export function setLevel(id: string, level: Difficulty | 'auto') {
-  const p = prefs(id);
+  const from = prefs(id).level;
+  const p = ownLevel(id, Date.now());
+  delete p.drop;
   if (level === 'auto') {
     p.manual = false;
   } else {
@@ -289,11 +481,11 @@ export function setLevel(id: string, level: Difficulty | 'auto') {
     p.level = level;
   }
   save();
-  emit('level', id);
+  emit('level', id, { from, to: level });
 }
 
 export function setWeight(id: string, w: Weight) {
-  prefs(id).weight = w;
+  Object.assign(entry(id), { weight: w, picked: true });
   save();
   emit('weight', id);
 }
@@ -304,17 +496,31 @@ export function resetAllToAuto() {
   emit('level');
 }
 
-/** The player scrolled away from a started feed puzzle of this game without finishing it. */
-export function recordLeave(id: string) {
-  const left = (stats(id).left ??= []);
-  left.push(Date.now());
-  if (left.length > 10) left.splice(0, left.length - 10);
-  save();
-}
+/** Least and most time on a started puzzle before leaving it says "too hard" (in between, a quarter of par). */
+const LEAVE_MIN_MS = 15_000;
+const LEAVE_MAX_MS = 60_000;
 
-/** A "day" for streaks and the activity chart starts at 4 am, so a late-night session counts as one day. */
-const DAY_START_HOURS = 4;
-export const dayKey = (t = Date.now()) => new Date(t - DAY_START_HOURS * 3_600_000).toLocaleDateString('en-CA');
+/**
+ * The player scrolled away from a started feed puzzle of this game without finishing it. The feed's taste
+ * always hears about it. After a real try (`ms` of at least a quarter of par, from 15 s to 1 min) it's also
+ * a miss for auto-levelling, but a provisional one: finishing that same puzzle later (scrolling back, or
+ * resuming it from the Games tab) replaces the miss with the result.
+ */
+export function recordLeave(id: string, run?: { d: Difficulty; seed: number; ms: number; parMs: number }) {
+  const s = stats(id);
+  const at = Date.now();
+  const left = (s.left ??= []);
+  left.push(at);
+  if (left.length > 10) left.splice(0, left.length - 10);
+  let moved: RecordOutcome['levelChange'];
+  if (run && run.ms >= Math.min(LEAVE_MAX_MS, Math.max(LEAVE_MIN_MS, run.parMs / 4))) {
+    const p = ownLevel(id, at, run.d);
+    s.quits = [...(s.quits ?? []).filter((q) => q.seed !== run.seed), { d: run.d, seed: run.seed, at }].slice(-5);
+    if (run.d === p.level) moved = autoLevel(p, s, run.parMs);
+  }
+  save();
+  if (moved) emit('level', id);
+}
 
 export interface RecordOutcome {
   levelChange?: { from: Difficulty; to: Difficulty };
@@ -331,15 +537,39 @@ export interface RecordOutcome {
 }
 
 /**
- * Record a finished puzzle and run auto-levelling.
- * Level goes up after 3 clean, unhinted solves within par (or 2 very fast flawless ones) at the current level,
- * and down after 2 failures/skips in a row. Manual levels, shared (`sh`) and daily (`dy`) puzzles never move it.
+ * Move a game's level if its results at that level call for it: up after 3 clean, unhinted solves within par
+ * (or 2 very fast flawless ones), down after 2 misses in a row (failures, skips and leaves). Manual levels stay.
  */
-export function record(id: string, r: Omit<Result, 'at'>, parMs: number): RecordOutcome {
+function autoLevel(p: StoredPrefs, s: TypeStats, parMs: number): RecordOutcome['levelChange'] {
+  if (p.manual) return undefined;
+  const from = p.level;
+  const at = levelEvents(s).filter((x) => x.d === from && x.at >= p.since);
+  const last = (n: number, ...hows: Judged[]) => at.length >= n && at.slice(-n).every((x) => hows.includes(judge(x, parMs)));
+  if (from < 5 && (last(3, 'great', 'good') || last(2, 'great'))) {
+    p.level = LEVELS[from]; // the next one up
+    delete p.drop;
+  } else if (from > 1 && last(2, 'miss')) {
+    p.level = LEVELS[from - 2];
+    const seeds = (s.quits ?? []).filter((q) => at.slice(-2).some((x) => x.at === q.at)).map((q) => q.seed);
+    if (seeds.length) p.drop = { seeds, from, since: p.since };
+    else delete p.drop;
+  } else return undefined;
+  p.since = Date.now();
+  return { from, to: p.level };
+}
+
+/**
+ * Record a finished puzzle and run auto-levelling (see `autoLevel`). Only a result at the game's current level
+ * can move it; shared (`sh`), daily (`dy`) and pack (`pk`) puzzles never do. `seed` tells which puzzle it was:
+ * one that was left earlier no longer counts as a miss, and solving it takes back the level drop it caused.
+ */
+export function record(id: string, r: Omit<Result, 'at'>, parMs: number, seed?: number): RecordOutcome {
   const s = stats(id);
-  const p = prefs(id);
   const res: Result = { ...r, at: Date.now() };
   const out: RecordOutcome = {};
+  // A first result settles where the game stands: at the level the feed dealt it.
+  const p = forLevel(r) ? ownLevel(id, res.at, r.lb ? undefined : r.d) : null;
+  if (p && seed != null && s.quits) s.quits = s.quits.filter((q) => q.seed !== seed);
 
   if (inFeed(r)) {
     const run = solveRun();
@@ -351,7 +581,7 @@ export function record(id: string, r: Omit<Result, 'at'>, parMs: number): Record
     } else run.cur = 0;
   }
 
-  s.played++;
+  if (!r.un) s.played++;
   if (r.o === 'solved') {
     s.solved++;
     s.time += r.ms;
@@ -393,23 +623,14 @@ export function record(id: string, r: Omit<Result, 'at'>, parMs: number): Record
   s.recent.push(res);
   if (s.recent.length > 30) s.recent.splice(0, s.recent.length - 30);
 
-  if (!p.manual && !r.sh && !r.dy && !r.pk) {
-    const rel = s.recent.filter((x) => x.d === p.level && x.at >= p.since && !x.sh && !x.dy && !x.pk);
-    const last3 = rel.slice(-3);
-    const last2 = rel.slice(-2);
-    const good = (x: Result) => x.o === 'solved' && x.ms <= parMs && x.m <= 1 && !x.hn;
-    const great = (x: Result) => x.o === 'solved' && x.ms <= parMs * 0.5 && x.m === 0 && !x.hn;
-    let to = p.level;
-    if (p.level < 5 && ((last3.length === 3 && last3.every(good)) || (last2.length === 2 && last2.every(great)))) {
-      to = (p.level + 1) as Difficulty;
-    } else if (p.level > 1 && last2.length === 2 && last2.every((x) => x.o !== 'solved')) {
-      to = (p.level - 1) as Difficulty;
+  if (p) {
+    const from = p.level;
+    if (r.o === 'solved' && !p.manual && seed != null && p.drop?.seeds.includes(seed)) {
+      Object.assign(p, { level: p.drop.from, since: p.drop.since });
+      delete p.drop;
     }
-    if (to !== p.level) {
-      out.levelChange = { from: p.level, to };
-      p.level = to;
-      p.since = Date.now();
-    }
+    if (r.d === p.level) autoLevel(p, s, parMs);
+    if (p.level !== from) out.levelChange = { from, to: p.level };
   }
   save();
   if (out.levelChange) emit('level', id);
@@ -467,8 +688,8 @@ export function recordRush(key: string, score: number): { best: boolean; prev: n
 
 export const rushRecord = (key: string): RushRecord | undefined => profile.rush?.[key];
 
-/** A result played in the feed: not a daily, pack, shared or Games-tab puzzle. */
-const inFeed = (r: Omit<Result, 'at'>) => !r.sh && !r.dy && !r.pk && !r.lb;
+/** A result played in the feed: not a daily, pack, shared or Games-tab puzzle, nor an untouched skip. */
+const inFeed = (r: Omit<Result, 'at'>) => forLevel(r) && !r.lb;
 
 /**
  * The feed solve streak (see `Profile.run`). Profiles from before it get one rebuilt from every game's recent
@@ -490,26 +711,18 @@ export function solveRun(): SolveRun {
   return profile.run;
 }
 
-export function dayStreak(): number {
-  const d = new Date();
-  if (!profile.days[dayKey(d.getTime())]) d.setDate(d.getDate() - 1);
-  let n = 0;
-  while (profile.days[dayKey(d.getTime())]) {
-    n++;
-    d.setDate(d.getDate() - 1);
-  }
-  return n;
-}
+/** Days with a solve in the current streak: see `streakAt` for the missed day it forgives. */
+export const dayStreak = () => streakAt((day) => !!profile.days[day]);
 
 export function exportProfile(): string {
   return JSON.stringify(profile, null, 2);
 }
 
 export function importProfile(json: string) {
-  const p = JSON.parse(json);
-  if (!p || p.v !== 1 || typeof p.types !== 'object' || typeof p.stats !== 'object') throw new Error('Not a puzzle feed profile');
-  profile = { ...fresh(), ...p };
-  applyDefaultOff();
+  const p = parse(json);
+  if (!p) throw new Error('Not a puzzle feed profile');
+  profile = p;
+  applyDefaults();
   save();
   emit('profile');
   emit('level');
@@ -517,7 +730,7 @@ export function importProfile(json: string) {
 
 export function resetProfile() {
   profile = fresh();
-  applyDefaultOff();
+  applyDefaults();
   save();
   emit('profile');
   emit('level');
