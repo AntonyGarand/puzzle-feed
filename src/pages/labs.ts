@@ -15,6 +15,7 @@ import { xpLevel } from '../core/xp';
 import { packProgress } from '../core/packs';
 import { packSummary } from './packs';
 import { rushBanner } from './rush';
+import { SEARCH_TERMS } from './search-terms';
 
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60000);
@@ -150,6 +151,9 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
     });
   };
 
+  /** What search matches for each tile (other names of the genre included, so it stays out of the page). */
+  const searchText = new Map<HTMLElement, string>();
+
   /**
    * One row per game: preview, name, rules and stats. The whole row starts the game (or resumes the
    * unfinished one); "?" and the cog are separate buttons layered above the row's link.
@@ -186,12 +190,11 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
       },
       cogIcon(),
     );
-    return h(
+    const row = h(
       'article',
       {
         class: `lab-tile ${save ? 'has-save' : ''} ${pr.weight === 0 ? 'off' : ''}`,
         'data-puzzle': d.id,
-        'data-search': fold(`${d.name} ${d.id} ${d.rules} ${catName(d)}`),
       },
       thumb(d, 'tile-art'),
       h(
@@ -213,6 +216,8 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
       ),
       h('span', { class: 'tile-go', 'aria-hidden': 'true' }, '▶'),
     );
+    searchText.set(row, fold(`${d.name} ${d.id} ${d.rules} ${catName(d)} ${SEARCH_TERMS[d.id] ?? ''}`));
+    return row;
   };
 
   // Play a puzzle someone shared: paste a code (or a whole link).
@@ -298,7 +303,7 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
     for (const sec of el.querySelectorAll<HTMLElement>('section.cat')) {
       let n = 0;
       for (const t of sec.querySelectorAll<HTMLElement>('.lab-tile')) {
-        const hit = words.every((w) => t.dataset['search']!.includes(w));
+        const hit = words.every((w) => searchText.get(t)!.includes(w));
         t.hidden = !hit;
         if (hit) n++;
       }
@@ -306,12 +311,26 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
       any ||= n > 0;
     }
     noMatch.hidden = any;
+    extras.hidden = words.length > 0; // the matches come right under the search
     noMatch.textContent = L(`No game matches “${query.trim()}”.`, `Aucun jeu ne correspond à « ${query.trim()} ».`);
   };
   search.addEventListener('input', () => {
     query = search.value;
     applySearch();
   });
+
+  const extras = h(
+    'div',
+    { class: 'games-extras' },
+    h(
+      'a',
+      { class: 'btn packs-link', href: '/packs' },
+      L('Packs', 'Séries'),
+      h('span', { class: 'small' }, L('· set puzzles in five levels, with stars', '· parties fixes en cinq niveaux, avec étoiles')),
+    ),
+    rushBanner(),
+    codeForm,
+  );
 
   /** Category heading, with a switch for all of its games in the feed. */
   const catHead = (c: (typeof cats)[number]) => {
@@ -350,14 +369,6 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
         ),
       ),
       h(
-        'a',
-        { class: 'btn packs-link', href: '/packs' },
-        L('Packs', 'Séries'),
-        h('span', { class: 'small' }, L(' · set puzzles in five levels, with stars', ' · parties fixes en cinq niveaux, avec étoiles')),
-      ),
-      rushBanner(),
-      codeForm,
-      h(
         'div',
         { class: 'games-bar' },
         search,
@@ -369,6 +380,7 @@ export function renderLabs(el: HTMLElement, defs: PuzzleDef[], codeError?: { inp
         ),
       ),
       noMatch,
+      extras,
       inProgress.length && filter === 'all'
         ? h(
             'section',

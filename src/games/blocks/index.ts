@@ -90,7 +90,8 @@ export const blocks: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [7, 8, 8, 8, 8]);
-    const goal = byLevel(d, [6, 10, 14, 17, 21]);
+    // Five-cell pieces arrive on Expert, so its goal only grows a little.
+    const goal = byLevel(d, [6, 10, 14, 15, 20]);
     const maxTier = byLevel(d, [3, 4, 4, 5, 5]);
     const bigBias = byLevel(d, [0, 0.2, 0.35, 0.45, 0.6]);
     const prefill = byLevel(d, [0, 0, 3, 5, 7]);

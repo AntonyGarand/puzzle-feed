@@ -6,6 +6,7 @@ import { generate } from '../../kits/push/gen';
 export const pushWall: PuzzleDef = {
   id: 'push-wall',
   offByDefault: true,
+  genVersion: { 4: 2, 5: 2 },
   get name() {
     return L('Wall Rush', 'Mur en marche');
   },
@@ -51,9 +52,10 @@ export const pushWall: PuzzleDef = {
       [9, 6],
       [10, 6],
     ]);
-    // The room is built against a faster wall than the one you play with on most levels, which leaves slack.
+    // The room is built against a faster wall than the one you play against: that leaves 3 to 8 spare moves
+    // on most Hard to Master boards.
     const genEvery = byLevel(d, [4, 5, 4, 5, 4]);
-    const every = byLevel(d, [5, 6, 5, 5, 4]);
+    const every = byLevel(d, [5, 6, 5, 6, 5]);
     const lead = 1;
     const level = generate(
       ctx.rng,

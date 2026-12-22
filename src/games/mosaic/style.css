@@ -1,15 +1,34 @@
 [data-puzzle='mosaic'] {
   --accent: var(--p7);
 }
-[data-puzzle='mosaic'] .mo-grid {
+/* One framed picture: tiles touch, so filled ones join into a shape. */
+[data-puzzle='mosaic'] .grid.mo-grid {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--r-cell);
+  background: var(--cell);
+  box-shadow: var(--sh) var(--sh) 0 var(--drop);
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 [data-puzzle='mosaic'] .mo-grid .cell {
+  --grout: color-mix(in srgb, var(--ink) 20%, transparent);
+  border: 0;
+  border-right: 1px solid var(--grout);
+  border-bottom: 1px solid var(--grout);
+  border-radius: 0;
+  box-shadow: none;
   cursor: pointer;
 }
+[data-puzzle='mosaic'] .mo-grid .cell.on {
+  border-color: color-mix(in srgb, var(--ink) 14%, var(--accent));
+  background: var(--accent);
+}
+/* surely empty: the bare wall behind the tiles */
 [data-puzzle='mosaic'] .mo-grid .cell.x {
   background: var(--cell-alt);
 }
@@ -22,6 +41,13 @@
   font-size: 1.2em;
   opacity: 0.28;
 }
+/* on a numbered tile the ✕ moves to a corner, so the number stays readable */
+[data-puzzle='mosaic'] .mo-grid .cell.x:has(.mo-n)::after {
+  inset: 2px 3px auto auto;
+  font-size: 0.55em;
+  line-height: 1;
+  opacity: 0.6;
+}
 [data-puzzle='mosaic'] .mo-n {
   position: relative;
   z-index: 1;
@@ -32,6 +58,10 @@
 [data-puzzle='mosaic'] .cell.done .mo-n {
   /* satisfied clue: dimmed to --faint, which still holds 4.5:1 */
   color: var(--faint);
+}
+[data-puzzle='mosaic'] .cell.on.done .mo-n {
+  color: color-mix(in srgb, var(--on-tone) 78%, var(--accent));
+  font-weight: 500;
 }
 [data-puzzle='mosaic'] .mo-n.err:not([data-hold]),
 [data-puzzle='mosaic'] .mo-n.short {
@@ -44,6 +74,6 @@
 }
 [data-puzzle='mosaic'] .mo-grid .cell.cur {
   outline: 3px solid var(--ink);
-  outline-offset: 1px;
+  outline-offset: -3px;
   z-index: 1;
 }

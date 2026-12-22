@@ -226,6 +226,17 @@
 .lab-bar .btn {
   white-space: nowrap;
 }
+/* Narrow phones: four French buttons need every pixel. */
+@media (max-width: 400px) {
+  .lab-bar {
+    gap: 2px;
+    padding: 4px 6px 0;
+  }
+  .lab-bar .btn {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+}
 /* Phones: the Games-tab bar has four buttons; its note repeats the card's own subtitle, so drop it. */
 @media (max-width: 520px) {
   .lab-bar:has(> :nth-child(5)) > .small {

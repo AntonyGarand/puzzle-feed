@@ -16,12 +16,14 @@ function shapeIcon(o: number): SVGSVGElement {
   const c0 = Math.min(...cs.map(([, c]) => c));
   const w = Math.max(...cs.map(([, c]) => c)) - c0 + 1;
   const hgt = Math.max(...cs.map(([r]) => r)) + 1;
+  // Blocks of the same size on every picture, as big as the cell allows (the 4-long bar sets the limit).
   const ox = (4 - w) / 2,
     oy = (4 - hgt) / 2;
+  const zoom = Math.max(w, hgt) > 3 ? 0 : 0.5;
   return s(
     'svg',
-    { class: 'tt-icon', viewBox: '-0.15 -0.15 4.3 4.3', 'aria-hidden': 'true' },
-    ...cs.map(([r, c]) => s('rect', { x: ox + c - c0 + 0.06, y: oy + r + 0.06, width: 0.88, height: 0.88, rx: 0.12 })),
+    { class: 'tt-icon', viewBox: `${zoom} ${zoom} ${4 - 2 * zoom} ${4 - 2 * zoom}`, 'aria-hidden': 'true' },
+    ...cs.map(([r, c]) => s('rect', { x: ox + c - c0 + 0.04, y: oy + r + 0.04, width: 0.92, height: 0.92, rx: 0.1 })),
   );
 }
 
@@ -32,6 +34,7 @@ export const tetrominoes: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: { 2: 2, 3: 2, 4: 2, 5: 2 },
   offByDefault: true,
   get rules() {
     return L('Cut into tetrominoes; same shapes never share a side.', 'Découpez en tétrominos; formes pareilles jamais côte à côte.');
@@ -80,7 +83,7 @@ export const tetrominoes: PuzzleDef = {
       [8, 8],
       [8, 10],
     ]);
-    const extra = byLevel(d, [4, 2, 4, 1, 0]);
+    const extra = byLevel(d, [4, 3, 5, 4, 3]);
     const { clue, pieces: sol } = genTetro(cols, rows, extra, rng);
     const N = cols * rows;
     const total = N / 4;
@@ -145,7 +148,9 @@ export const tetrominoes: PuzzleDef = {
         else if (open && touches(pending, i)) cls.push('nx');
         const c = cls.filter(Boolean).join(' ');
         if (el.className !== c) el.className = c;
-        const st = o >= 0 ? `--rc:${tint(TONE[kindOf(pieces[o])], 50)}` : '';
+        // Clue cells wear their piece's colour from the start, paler than a placed piece.
+        const kind = o >= 0 ? kindOf(pieces[o]) : clue[i] >= 0 ? TETROS[clue[i]].kind : null;
+        const st = kind === null ? '' : `--rc:${tint(TONE[kind], o >= 0 ? 55 : 28)}`;
         if ((el.getAttribute('style') ?? '') !== st) el.setAttribute('style', st);
       });
       const good = pieces.length - bad.size;

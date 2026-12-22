@@ -246,17 +246,18 @@ export function revealUntilUnique(p: Problem, puzzle: number[], solution: number
   }
 }
 
-/** Remove up to `holes` givens (random order) while keeping a provably unique solution. */
-export function digHoles(p: Problem, puzzle: number[], holes: number, budget: number, rng: Rng): void {
-  let removed = puzzle.filter((v) => v === 0).length;
-  const order = rng.shuffle([...puzzle.keys()].filter((i) => puzzle[i] > 0));
-  for (const i of order) {
-    if (removed >= holes) break;
+/** Remove up to `holes` givens (random order) while keeping a provably unique solution. Returns the emptied cells. */
+export function digHoles(p: Problem, puzzle: number[], holes: number, budget: number, rng: Rng): number[] {
+  const before = puzzle.filter((v) => v === 0).length;
+  const out: number[] = [];
+  for (const i of rng.shuffle([...puzzle.keys()].filter((c) => puzzle[c] > 0))) {
+    if (before + out.length >= holes) break;
     const keep = puzzle[i];
     puzzle[i] = 0;
-    if (isUnique(p, puzzle, budget)) removed++;
+    if (isUnique(p, puzzle, budget)) out.push(i);
     else puzzle[i] = keep;
   }
+  return out;
 }
 
 /** Every cell index on the board that breaks a rule given current `vals` (0 = empty, <0 inactive). */

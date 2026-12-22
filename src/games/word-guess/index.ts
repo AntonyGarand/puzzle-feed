@@ -34,6 +34,7 @@ export const wordGuess: PuzzleDef = {
     return L('Guess the word. Green: right spot · yellow: elsewhere.', 'Trouvez le mot. Vert : bien placé · jaune : ailleurs.');
   },
   localized: true,
+  genVersion: 2,
   help: () => ({
     goal: L('Find the hidden word before you run out of guesses.', 'Trouvez le mot caché avant d’avoir épuisé vos essais.'),
     steps: [
@@ -70,7 +71,8 @@ export const wordGuess: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const len = byLevel(d, [4, 5, 5, 6, 6]);
-    const max = byLevel(d, [7, 7, 6, 7, 6]);
+    // Short words have the most look-alikes (LAKE, LATE, LANE…), so they need the most room.
+    const max = byLevel(d, [8, 7, 6, 6, 5]);
     const answer = rng.pick(answers(len));
 
     let guesses: string[] = [];

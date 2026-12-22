@@ -11,11 +11,11 @@ type Drag = { tile: number; from: number; id: number; sx: number; sy: number; mo
 
 export const factory: PuzzleDef = {
   id: 'factory',
-  offByDefault: true,
   get name() {
     return L('Factory', 'Usine');
   },
   category: 'numbers',
+  genVersion: { 1: 2 },
   undo: true,
   get rules() {
     return L('Place tiles so every output gets its number.', 'Posez les tuiles pour que chaque sortie ait son nombre.');
@@ -53,10 +53,10 @@ export const factory: PuzzleDef = {
         'Partez d’une sortie : que doit-il arriver juste avant sa dernière tuile?',
       ),
       L('+1 then ×2 is not the same as ×2 then +1.', '+1 puis ×2, ce n’est pas pareil que ×2 puis +1.'),
-      L('From Medium up, the tray holds a few tiles you won’t need.', 'À partir de Moyen, le bac contient quelques tuiles inutiles.'),
+      L('The tray always holds a tile or two you won’t need.', 'Le bac contient toujours une ou deux tuiles inutiles.'),
     ],
   }),
-  par: (d) => byLevel(d, [15, 35, 60, 100, 150]),
+  par: (d) => byLevel(d, [20, 35, 60, 100, 150]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const F = genFactory(d, rng);
@@ -363,6 +363,28 @@ export const factory: PuzzleDef = {
       const { lane, parts } = route(i);
       const goal = targets[lane];
       const outEl = outEls[lane]!;
+      if (sel !== spare) {
+        // A nudge first: which slot, and what kind of tile it takes. The sums come once the tile is in hand.
+        const kind = {
+          '+': L('a tile that adds', 'une tuile qui ajoute'),
+          '−': L('a tile that takes away', 'une tuile qui retire'),
+          '×': L('a tile that multiplies', 'une tuile qui multiplie'),
+          '÷': L('the tile that halves', 'la tuile qui divise par deux'),
+        }[op[0]];
+        const later = parts.length
+          ? L(', counting what happens further down the belt', ', en comptant ce qui se passe plus loin sur le convoyeur')
+          : '';
+        return {
+          text: L(
+            `Look at this slot. The belt brings ${vin} here and the output wants ${goal}${later}. It takes ${kind}: which one?`,
+            `Regardez cette case. Le convoyeur y amène ${vin} et la sortie demande ${goal}${later}. Il faut ${kind} : laquelle?`,
+          ),
+          why: [outEl],
+          at: [cellEls[i]],
+          action: L('Pick the tile', 'Prendre la tuile'),
+          play: () => tapKey(spare),
+        };
+      }
       const swap = place[s] >= 0 ? L(` Swap out the ${tray[place[s]]}.`, ` Remplacez le ${tray[place[s]]}.`) : '';
       const sum = (then: string) => [`${vin} ${spaced(op)} = ${vout}`, ...parts].join(then);
       const text = L(
@@ -373,10 +395,7 @@ export const factory: PuzzleDef = {
         text,
         why: [outEl],
         at: [keys[spare], cellEls[i]],
-        play: () => {
-          if (sel !== spare) tapKey(spare);
-          tapSlot(s);
-        },
+        play: () => tapSlot(s),
       };
     };
 

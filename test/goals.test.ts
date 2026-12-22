@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { allGoals, checkGoals, goalStates, goalTarget, weekDays, weekly } from '../src/core/goals';
-import { getProfile, record, resetProfile, update } from '../src/core/store';
+import { finishPack, PACK_SIZE } from '../src/core/packs';
+import { rushKey } from '../src/core/rush';
+import { getProfile, record, recordRush, resetProfile, stats, update } from '../src/core/store';
 import type { Difficulty } from '../src/core/types';
 import { PUZZLES } from '../src/games';
 
@@ -34,6 +36,40 @@ describe('goals', () => {
     solve('b');
     expect(state('category-logic').done).toBe(true);
     expect(state('variety-all')).toMatchObject({ have: 3, need: 3, done: true });
+  });
+
+  it('count packs, Rush records and games brought to XP level 10', () => {
+    const earn = (ms: number) => ({ ms, parMs: 60_000, m: 0, hn: 0 });
+    for (let index = 0; index < PACK_SIZE; index++) finishPack('a', { level: 1, index }, earn(index ? 1_000 : 90_000));
+    expect(state('packs-12').done).toBe(true);
+    expect(state('packs-perfect-1').have).toBe(0);
+    finishPack('a', { level: 1, index: 0 }, earn(1_000));
+    expect(state('packs-perfect-1').done).toBe(true);
+
+    recordRush(rushKey('classic', 1), 6);
+    recordRush(rushKey('race', 5), 4);
+    expect(state('rush-10').have).toBe(2);
+    expect(state('rush-classic-10').have).toBe(6);
+    expect(state('rush-race-5').have).toBe(4);
+    // Classic records from before points count as runs only: they were in another unit.
+    getProfile().rush!['classic-3'] = { best: 9, at: 1, runs: 1 };
+    expect(state('rush-10').have).toBe(3);
+    expect(state('rush-classic-10').have).toBe(6);
+
+    stats('a').xp = 2699;
+    expect(state('mastery-1').done).toBe(false);
+    stats('a').xp = 2700;
+    expect(state('mastery-1').done).toBe(true);
+  });
+
+  it('go on past 1000 solves and player level 25', () => {
+    solve('a');
+    stats('a').solved = 6000;
+    stats('a').xp = 63_700;
+    expect(state('solves-5000').done).toBe(true);
+    expect(state('solves-10000')).toMatchObject({ have: 6000, need: 10_000 });
+    expect(state('xp-50').done).toBe(true);
+    expect(state('xp-75')).toMatchObject({ have: 50, need: 75 });
   });
 
   it('record what a profile already earned silently, then announce each new goal once', () => {

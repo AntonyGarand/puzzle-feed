@@ -2,6 +2,7 @@ import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, pad, shake } from '../../ui/dom';
 import '../../kits/code-board/code-board.css';
+import { followRow } from '../../kits/code-board/scroll';
 import './style.css';
 
 /** Bulls & cows score of a guess against the secret (both distinct digits). */
@@ -69,6 +70,7 @@ export const guess: PuzzleDef = {
     let over = false;
 
     const boardEl = h('div', { class: 'code-board guess-board', style: `--len:${len}` });
+    const follow = followRow(boardEl);
     const keyEls = new Map<number, HTMLButtonElement>();
     const rows: number[][] = poolSize > 6 ? [pool.slice(0, Math.ceil(pool.length / 2)), pool.slice(Math.ceil(pool.length / 2))] : [pool];
     const pads = rows.map((r) => {
@@ -94,18 +96,16 @@ export const guess: PuzzleDef = {
       h('span', { class: `gd ${v == null ? 'empty' : ''} ${cls}`.trim() }, v == null ? '' : String(v));
     const render = () => {
       const out: HTMLElement[] = [];
-      for (let r = 0; r < maxGuesses; r++) {
+      // Only the rows used so far and the one being filled in: the guesses left are in the status line.
+      for (let r = 0; r < Math.min(maxGuesses, guesses.length + (over ? 0 : 1)); r++) {
         const past = guesses[r];
-        const isCur = r === guesses.length && !over;
-        const ds = Array.from({ length: len }, (_, k) => digit(past ? past.g[k] : isCur ? cur[k] : undefined));
+        const ds = Array.from({ length: len }, (_, k) => digit(past ? past.g[k] : cur[k]));
         const fb = h('span', { class: 'fb' });
         if (past) {
           for (let k = 0; k < past.exact; k++) fb.append(h('i', { class: 'exact' }));
           for (let k = 0; k < past.near; k++) fb.append(h('i', { class: 'near' }));
         }
-        out.push(
-          h('div', { class: `code-row ${isCur ? 'cur' : ''} ${past || isCur ? '' : 'future'}` }, h('span', { class: 'digits' }, ...ds), fb),
-        );
+        out.push(h('div', { class: past ? 'code-row' : 'code-row cur' }, h('span', { class: 'digits' }, ...ds), fb));
       }
       if (over && guesses[guesses.length - 1]?.exact !== len) {
         out.push(
@@ -118,6 +118,7 @@ export const guess: PuzzleDef = {
         );
       }
       boardEl.replaceChildren(...out);
+      follow();
       keyEls.forEach((k, v) => k.classList.toggle('sel', cur.includes(v)));
       ctx.status(over ? '' : P(maxGuesses - guesses.length, ['guess left', 'guesses left'], ['essai restant', 'essais restants']));
     };
@@ -176,7 +177,7 @@ export const guess: PuzzleDef = {
       if (okDigits(sv?.cur, false)) cur = sv.cur.slice();
     }
 
-    root.append(boardEl, ...pads);
+    root.append(h('div', { class: 'guess-room', style: `--rows:${maxGuesses}` }, boardEl), ...pads);
     render();
     // ---------- guide ----------
     /**

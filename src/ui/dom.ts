@@ -79,7 +79,8 @@ export function pad(
   onkey: (v: string) => void,
 ): HTMLDivElement {
   // Long pads split into two even rows instead of shrinking every key.
-  const el = h('div', keys.length > 7 ? { class: 'pad rows', style: `--pc:${Math.ceil(keys.length / 2)}` } : { class: 'pad' });
+  const two = keys.length > 7;
+  const el = h('div', { class: two ? 'pad rows' : 'pad', style: `--pc:${two ? Math.ceil(keys.length / 2) : keys.length}` });
   for (const k of keys) {
     el.append(
       h(
@@ -104,7 +105,7 @@ export function dpad(
     L('Down', 'Bas'),
     L('Left', 'Gauche'),
   ],
-  extra?: { label: string; aria?: string; class?: string; onclick: () => void },
+  extra?: { label: string | Node; aria?: string; class?: string; onclick: () => void },
 ): HTMLDivElement {
   const el = h('div', { class: 'dpad' });
   aria.forEach((label, d) =>
@@ -132,6 +133,9 @@ export function arrowIcon(deg: number) {
     s('path', { d: 'M12 19V5M6 11l6-6 6 6' }),
   );
 }
+
+/** The player asked for less motion (OS setting): skip decorative animations and smooth scrolling. */
+export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function shake(el: Element) {
   el.classList.remove('shake');

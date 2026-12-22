@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/rng';
 import { deck, rank, suit, type Card } from '../../kits/card/cards';
+import { dealInBand, winRate, type Band } from '../../kits/card/pick';
 
 /** Spider rules engine (pure; no DOM). */
 interface SCol {
@@ -229,6 +230,36 @@ export function playLineS(s0: SState, line: WinLine): boolean {
 }
 
 /**
+ * Every sensible move as [score change, from column, index in its face-up cards, to column]: turned cards, same-suit
+ * and plain links, empty columns, completed runs, worked out without playing it. Ties are broken at random.
+ */
+function scoredS(s: SState, rng: Rng): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  const n = s.cols.length;
+  for (let a = 0; a < n; a++) {
+    const { d, u } = s.cols[a];
+    for (let k = runStartS(u); k < u.length; k++) {
+      const c = u[k];
+      let lose: number;
+      if (k) lose = seqOk(u[k - 1], c) ? 10 : rank(u[k - 1]) === rank(c) + 1 ? 3 : 0;
+      else lose = d.length ? -40 : -15; // turns a card / empties the column
+      for (let b = 0; b < n; b++) {
+        const v = s.cols[b].u;
+        if (b === a || !fitsS(s.cols[b], c)) continue;
+        if (!v.length) {
+          if (k || d.length) out.push([-15 - lose + rng.next(), a, k, b]); // (whole column to an empty one is pointless)
+          continue;
+        }
+        let gain = suit(v[v.length - 1]) === suit(c) ? 10 : 3;
+        if (gain === 10 && rank(u[u.length - 1]) === 1 && v.length - runStartS(v) + u.length - k >= 13) gain += 880;
+        out.push([gain - lose + rng.next(), a, k, b]);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Builds a deal by playing it: a greedy player plays from a deal of blank cards, and each card gets
  * its identity only when it is turned face up, from what's left of the deck. With probability `help`
  * the card is one that fits (same suit, next rank), otherwise any. A finished game is a winning line,
@@ -274,42 +305,23 @@ function buildS(rng: Rng, suits: number[], copies: number, ncols: number, dealt:
     flips();
   };
   const seen = new Set<string>();
-  const keyOf = (t: SState) => t.stock.length + '#' + t.done.length + '#' + keyS(t);
+  const keyOf = (t: SState) => t.done.length + '#' + keyS(t);
   for (let step = 0; !wonS(s); step++) {
     if (step > 1000) return null;
-    seen.add(keyOf(s));
-    // Score change of each move (turned cards, same-suit and plain links, empty columns, completed
-    // runs), worked out without playing it.
-    const cands: [number, number, number, number][] = [];
-    for (let a = 0; a < ncols; a++) {
-      const { d, u } = s.cols[a];
-      for (let k = runStartS(u); k < u.length; k++) {
-        const c = u[k];
-        let lose: number;
-        if (k) lose = seqOk(u[k - 1], c) ? 10 : rank(u[k - 1]) === rank(c) + 1 ? 3 : 0;
-        else lose = d.length ? -40 : -15; // turns a card / empties the column
-        for (let b = 0; b < ncols; b++) {
-          const v = s.cols[b].u;
-          if (b === a || !fitsS(s.cols[b], c)) continue;
-          if (!v.length) {
-            if (k || d.length) cands.push([-15 - lose + rng.next(), a, k, b]); // (whole column to an empty one is pointless)
-            continue;
-          }
-          let gain = suit(v[v.length - 1]) === suit(c) ? 10 : 3;
-          if (gain === 10 && rank(u[u.length - 1]) === 1 && v.length - runStartS(v) + u.length - k >= 13) gain += 880;
-          cands.push([gain - lose + rng.next(), a, k, b]); // rng: random tie-break
-        }
-      }
+    const cands = scoredS(s, rng).sort((x, y) => y[0] - x[0]);
+    let pick: (typeof cands)[number] | undefined;
+    // Before the stock runs out, only moves that improve the table (a score under 1 is only the tie-break), so
+    // it can't go round in circles. After that, the best move to a position not seen yet: the endgame needs
+    // some shuffling.
+    if (s.stock.length) pick = cands[0]?.[0] >= 1 ? cands[0] : undefined;
+    else {
+      seen.add(keyOf(s));
+      pick = cands.find(([, a, k, b]) => {
+        const n = cloneS(s);
+        moveS(n, 't' + a, n.cols[a].d.length + k, 't' + b);
+        return !seen.has(keyOf(n));
+      });
     }
-    // Best move to a position not seen yet: before the stock runs out, only improving ones; after
-    // that, the best of what's left (the endgame needs some shuffling).
-    cands.sort((x, y) => y[0] - x[0]);
-    const pick = cands.find(([delta, a, k, b]) => {
-      if (s.stock.length && delta <= 0) return false;
-      const n = cloneS(s);
-      moveS(n, 't' + a, n.cols[a].d.length + k, 't' + b);
-      return !seen.has(keyOf(n));
-    });
     if (pick) {
       go(pick[1], pick[2], pick[3]);
       continue;
@@ -340,13 +352,80 @@ function buildS(rng: Rng, suits: number[], copies: number, ncols: number, dealt:
 }
 
 /**
- * A deal that is certainly winnable, with its winning line (see buildS). `help` sets how kind the
- * deal is (0 to 1); it grows after each failed attempt.
+ * A careless player: always the move that helps most right now (turns a card, joins a suit, empties a column), with
+ * no thought for the next one, and a new row when there is none. How often it wins says how forgiving a deal is.
  */
-export function genS(rng: Rng, suits: number[], copies: number, ncols: number, dealt: number, help: number): Built {
+export function carelessS(s0: SState, rng: Rng): boolean {
+  const s = cloneS(s0);
+  const go = (a: number, k: number, b: number) => moveS(s, 't' + a, s.cols[a].d.length + k, 't' + b);
+  const seen = new Set<string>();
+  for (let step = 0; step < 1000; step++) {
+    if (wonS(s)) return true;
+    const moves = scoredS(s, rng).sort((x, y) => y[0] - x[0]);
+    if (s.stock.length && moves.length && moves[0][0] >= 1) {
+      go(moves[0][1], moves[0][2], moves[0][3]); // (a score under 1 is only the tie-break)
+    } else if (s.stock.length) {
+      while (!canDealS(s)) {
+        const from = s.cols.flatMap((c, a) => (c.u.length > 1 ? [a] : []));
+        if (!from.length) return false;
+        const a = rng.pick(from);
+        go(
+          a,
+          s.cols[a].u.length - 1,
+          s.cols.findIndex((c) => !c.u.length),
+        );
+      }
+      dealRow(s);
+    } else {
+      // The endgame needs some shuffling: the best move to a position not seen yet.
+      seen.add(keyS(s));
+      const m = moves.find(([, a, k, b]) => {
+        const n = cloneS(s);
+        moveS(n, 't' + a, n.cols[a].d.length + k, 't' + b);
+        return !seen.has(keyS(n));
+      });
+      if (!m || seen.size > 40) return false;
+      go(m[1], m[2], m[3]);
+    }
+  }
+  return false;
+}
+
+export interface SRules {
+  suits: number[];
+  copies: number;
+  cols: number;
+  /** Cards on the table at the start; the rest is the stock. */
+  dealt: number;
+  /** How kind the deals tried are (0 to 1), see buildS. */
+  help: number;
+  /** How often a careless player should win. */
+  band: Band;
+}
+
+/** Easy to Master: more suits, bigger tables, and deals that forgive less and less. */
+export const S_LEVELS: readonly [SRules, SRules, SRules, SRules, SRules] = [
+  { suits: [0], copies: 4, cols: 8, dealt: 36, help: 0.3, band: [0.75, 1] },
+  { suits: [0], copies: 6, cols: 8, dealt: 46, help: 0.5, band: [0.45, 0.7] },
+  { suits: [0, 1], copies: 3, cols: 8, dealt: 46, help: 0.95, band: [0.2, 0.4] },
+  { suits: [0, 1], copies: 4, cols: 10, dealt: 54, help: 0.93, band: [0.05, 0.2] },
+  { suits: [0, 1, 2, 3], copies: 2, cols: 10, dealt: 54, help: 0.8, band: [0, 0.05] },
+];
+
+/** A deal that is certainly winnable, with its winning line (see buildS). `help` grows after each failed attempt. */
+function winnableS(rng: Rng, r: SRules): Built {
   for (let t = 0; t < 200; t++) {
-    const b = buildS(rng, suits, copies, ncols, dealt, Math.min(1, help + t * 0.05));
+    const b = buildS(rng, r.suits, r.copies, r.cols, r.dealt, Math.min(1, r.help + t * 0.05));
     if (b) return b;
   }
-  return { s: dealS(deck(rng, suits, copies), ncols, dealt), line: null }; // never reached in practice (see test/cards.test.ts)
+  return { s: dealS(deck(rng, r.suits, r.copies), r.cols, r.dealt), line: null }; // never reached in practice (see test/cards.test.ts)
 }
+
+/** A winnable deal that a careless player wins about as often as `band` says. */
+export const genS = (rng: Rng, r: SRules): Built =>
+  dealInBand(
+    () => winnableS(rng, r),
+    (b) => winRate(() => carelessS(b.s, rng), 20, r.band),
+    r.band,
+    5,
+  );

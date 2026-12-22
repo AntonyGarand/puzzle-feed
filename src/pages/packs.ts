@@ -54,8 +54,8 @@ function tierSection(def: PuzzleDef, t: TierProgress, prev: TierProgress | undef
           'p',
           { class: 'muted small' },
           L(
-            `🔒 Solve ${UNLOCK_AT} of ${PACK_SIZE} ${LEVEL_NAMES[prev.level]} puzzles to unlock (${prev.solved} so far).`,
-            `🔒 Réussissez ${UNLOCK_AT} des ${PACK_SIZE} parties ${LEVEL_NAMES[prev.level].toLowerCase()} pour débloquer (${prev.solved} jusqu’ici).`,
+            `🔒 Solve ${UNLOCK_AT} of ${PACK_SIZE} ${LEVEL_NAMES[prev.level]} puzzles to unlock (${prev.solved} so far), or reach ${LEVEL_NAMES[t.level]} in this game.`,
+            `🔒 Réussissez ${UNLOCK_AT} des ${PACK_SIZE} parties ${LEVEL_NAMES[prev.level].toLowerCase()} pour débloquer (${prev.solved} jusqu’ici), ou atteignez le niveau ${LEVEL_NAMES[t.level].toLowerCase()} dans ce jeu.`,
           ),
         )
       : null,
@@ -79,8 +79,8 @@ function gamePage(def: PuzzleDef) {
       h('strong', null, packSummary(p)),
       '. ',
       L(
-        `${PACK_SIZE} set puzzles per level, the same for everyone. ★ solved, ★★ under par, ★★★ under par with no mistakes or hints. Solve ${UNLOCK_AT} to unlock the next level.`,
-        `${PACK_SIZE} parties fixes par niveau, les mêmes pour tout le monde. ★ réussie, ★★ sous la normale, ★★★ sous la normale sans erreur ni indice. Réussissez-en ${UNLOCK_AT} pour débloquer le niveau suivant.`,
+        `${PACK_SIZE} set puzzles per level, the same for everyone. ★ solved, ★★ under par, ★★★ under par with no mistakes or hints. Every level up to yours is open; solve ${UNLOCK_AT} to unlock the next one.`,
+        `${PACK_SIZE} parties fixes par niveau, les mêmes pour tout le monde. ★ réussie, ★★ sous la normale, ★★★ sous la normale sans erreur ni indice. Tous les niveaux jusqu’au vôtre sont ouverts; réussissez-en ${UNLOCK_AT} pour débloquer le suivant.`,
       ),
     ),
     h('div', { 'data-puzzle': def.id }, ...p.tiers.map((t, i) => tierSection(def, t, p.tiers[i - 1]))),

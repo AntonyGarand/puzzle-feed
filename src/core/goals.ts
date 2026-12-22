@@ -1,7 +1,10 @@
 import { CATEGORIES, type CategoryId } from './categories';
-import { dailyStats, shiftDate } from './daily';
-import { L, P } from './i18n';
-import { dayKey, getProfile, setGoalState, totalXp, type Profile } from './store';
+import { dailyStats } from './daily';
+import { dayKey, shiftDate } from './days';
+import { L, localeTag, P } from './i18n';
+import { packProgress, type PackProgress } from './packs';
+import { RUSH_MINUTES, rushKey, type RushMode } from './rush';
+import { getProfile, setGoalState, totalXp, type Profile } from './store';
 import type { PuzzleDef } from './types';
 import { xpLevel } from './xp';
 
@@ -13,7 +16,7 @@ import { xpLevel } from './xp';
 
 type Defs = Pick<PuzzleDef, 'id' | 'category'>[];
 
-export type GoalGroup = 'solves' | 'variety' | 'category' | 'master' | 'daily' | 'xp';
+export type GoalGroup = 'solves' | 'variety' | 'category' | 'mastery' | 'master' | 'daily' | 'packs' | 'rush' | 'xp';
 
 export interface Goal {
   id: string;
@@ -30,23 +33,42 @@ export const GOAL_GROUPS: { id: GoalGroup; name: () => string }[] = [
   { id: 'solves', name: () => L('Puzzles solved', 'Parties réussies') },
   { id: 'variety', name: () => L('Variety', 'Variété') },
   { id: 'category', name: () => L('Categories', 'Catégories') },
+  { id: 'mastery', name: () => L('Game levels', 'Niveaux de jeu') },
   { id: 'master', name: () => L('Master', 'Maître') },
   { id: 'daily', name: () => L('Daily challenges', 'Défis du jour') },
+  { id: 'packs', name: () => L('Packs', 'Séries') },
+  { id: 'rush', name: () => L('Rush', 'Sprint') },
   { id: 'xp', name: () => L('Player level', 'Niveau joueur') },
 ];
 
 const solvedGames = (p: Profile, defs: Defs) => defs.filter((d) => (p.stats[d.id]?.solved ?? 0) > 0);
 const totalSolved = (p: Profile) => Object.values(p.stats).reduce((a, s) => a + s.solved, 0);
 
+/** XP level that makes a game "mastered": about 100 solves. */
+const MASTERY_LEVEL = 10;
+const gamesAt = (p: Profile, defs: Defs, level: number) => defs.filter((d) => xpLevel(p.stats[d.id]?.xp ?? 0).level >= level).length;
+
+/** Sum over the packs the player started. */
+const inPacks = (p: Profile, defs: Defs, count: (p: PackProgress) => number) =>
+  defs.reduce((a, d) => (p.packs?.[d.id] ? a + count(packProgress(d.id)) : a), 0);
+
+/** Best score of a Rush mode, whatever the duration. */
+const rushBest = (p: Profile, mode: RushMode) => Math.max(0, ...RUSH_MINUTES.map((m) => p.rush?.[rushKey(mode, m)]?.best ?? 0));
+
+/** 10000 → "10,000" / "10 000". */
+const num = (n: number) => n.toLocaleString(localeTag());
+
+/** One goal per target. `series` (default: the group) starts their ids. */
 function tiers(
   group: GoalGroup,
   targets: number[],
   progress: Goal['progress'],
   name: (n: number, i: number) => string,
   desc: (n: number) => string,
+  series: string = group,
 ): Goal[] {
   return targets.map((target, i) => ({
-    id: `${group}-${target}`,
+    id: `${series}-${target}`,
     group,
     target,
     progress,
@@ -59,7 +81,7 @@ function buildGoals(): Goal[] {
   const out: Goal[] = [
     ...tiers(
       'solves',
-      [10, 100, 500, 1000],
+      [10, 100, 500, 1000, 2500, 5000, 10_000],
       totalSolved,
       (_, i) =>
         [
@@ -67,8 +89,11 @@ function buildGoals(): Goal[] {
           L('Regular', 'Habitué'),
           L('Devoted', 'Passionné'),
           L('Puzzle machine', 'Machine à casse-têtes'),
+          L('Unstoppable', 'Infatigable'),
+          L('Monument', 'Monument'),
+          L('Ten thousand', 'Dix mille'),
         ][i],
-      (n) => L(`Solve ${n} puzzles.`, `Réussissez ${n} parties.`),
+      (n) => L(`Solve ${num(n)} puzzles.`, `Réussissez ${num(n)} parties.`),
     ),
     ...tiers(
       'variety',
@@ -94,10 +119,21 @@ function buildGoals(): Goal[] {
       desc: () => L(`Solve every ${c.name} game.`, `Réussissez tous les jeux « ${c.name} ».`),
     })),
     ...tiers(
+      'mastery',
+      [1, 5, 20, 50],
+      (p, defs) => gamesAt(p, defs, MASTERY_LEVEL),
+      (_, i) =>
+        [L('Specialist', 'Spécialiste'), L('All-rounder', 'Polyvalent'), L('Expert hand', 'Main experte'), L('Virtuoso', 'Virtuose')][i],
+      (n) =>
+        n === 1
+          ? L(`Bring a game to XP level ${MASTERY_LEVEL}.`, `Amenez un jeu au niveau XP ${MASTERY_LEVEL}.`)
+          : L(`Bring ${n} games to XP level ${MASTERY_LEVEL}.`, `Amenez ${n} jeux au niveau XP ${MASTERY_LEVEL}.`),
+    ),
+    ...tiers(
       'master',
-      [1, 10, 25],
+      [1, 10, 25, 50],
       (p, defs) => defs.filter((d) => p.stats[d.id]?.best[5] != null).length,
-      (_, i) => [L('Master', 'Maître'), L('Grandmaster', 'Grand maître'), L('Legend', 'Légende')][i],
+      (_, i) => [L('Master', 'Maître'), L('Grandmaster', 'Grand maître'), L('Legend', 'Légende'), L('Myth', 'Mythe')][i],
       (n) =>
         n === 1
           ? L('Solve a puzzle on Master.', 'Réussissez une partie au niveau Maître.')
@@ -105,19 +141,81 @@ function buildGoals(): Goal[] {
     ),
     ...tiers(
       'daily',
-      [1, 10, 50],
+      [1, 10, 50, 150, 365],
       () => dailyStats().completed,
-      (_, i) => [L('Daily player', 'Joueur du jour'), L('Daily regular', 'Habitué des défis'), L('Daily devotee', 'Mordu des défis')][i],
+      (_, i) =>
+        [
+          L('Daily player', 'Joueur du jour'),
+          L('Daily regular', 'Habitué des défis'),
+          L('Daily devotee', 'Mordu des défis'),
+          L('Daily fixture', 'Pilier des défis'),
+          L('A year’s worth', 'Une année de défis'),
+        ][i],
       (n) => {
         const lists = P(n, ['daily list', 'daily lists'], ['liste de défis', 'listes de défis']);
         return L(`Complete ${lists}.`, `Terminez ${lists}.`);
       },
+    ),
+    ...tiers(
+      'packs',
+      [1, 12, 100, 500, 2000],
+      (p, defs) => inPacks(p, defs, (x) => x.solved),
+      (_, i) =>
+        [
+          L('Unpacked', 'Première série'),
+          L('A dozen', 'Une douzaine'),
+          L('Collector', 'Collection en cours'),
+          L('Archivist', 'Archiviste'),
+          L('Curator', 'Conservateur'),
+        ][i],
+      (n) =>
+        n === 1
+          ? L('Solve a pack puzzle.', 'Réussissez une partie d’une série.')
+          : L(`Solve ${num(n)} pack puzzles.`, `Réussissez ${num(n)} parties des séries.`),
+    ),
+    ...tiers(
+      'packs',
+      [1, 10, 50],
+      (p, defs) => inPacks(p, defs, (x) => x.tiers.filter((t) => t.state === 'perfect').length),
+      (_, i) => [L('Perfect dozen', 'Douzaine parfaite'), L('Perfectionist', 'Perfectionniste'), L('Flawless', 'Sans faute')][i],
+      (n) =>
+        n === 1
+          ? L('Earn every star of a pack level.', 'Gagnez toutes les étoiles d’un niveau d’une série.')
+          : L(`Earn every star of ${n} pack levels.`, `Gagnez toutes les étoiles de ${n} niveaux des séries.`),
+      'packs-perfect',
+    ),
+    ...tiers(
+      'rush',
+      [1, 10, 50],
+      (p) => Object.values(p.rush ?? {}).reduce((a, r) => a + r.runs, 0),
+      (_, i) => [L('Off the line', 'Premier départ'), L('Sprinter', 'Sprinteur'), L('Marathon', 'Marathon')][i],
+      (n) => (n === 1 ? L('Finish a Rush.', 'Terminez un sprint.') : L(`Finish ${n} Rush runs.`, `Terminez ${n} sprints.`)),
+    ),
+    ...tiers(
+      'rush',
+      [5, 10, 20],
+      (p) => rushBest(p, 'classic'),
+      (_, i) => [L('Quick', 'Rapide'), L('Quicker', 'Plus rapide'), L('Quickest', 'Le plus rapide')][i],
+      (n) => L(`Score ${n} points in a Classic Rush.`, `Marquez ${n} points dans un sprint Classique.`),
+      'rush-classic',
+    ),
+    ...tiers(
+      'rush',
+      [3, 5, 8],
+      (p) => rushBest(p, 'race'),
+      (_, i) => [L('Climber', 'Grimpeur'), L('Near the top', 'Près du sommet'), L('Summit', 'Sommet')][i],
+      (n) =>
+        n === 8
+          ? L('Solve 8 puzzles in a Rush race, up to Master.', 'Réussissez 8 parties dans une Montée, jusqu’au niveau Maître.')
+          : L(`Solve ${n} puzzles in a Rush race.`, `Réussissez ${n} parties dans une Montée.`),
+      'rush-race',
     ),
   ];
   // Daily streaks have their own ids (the `daily-<n>` ids are taken by the list counts).
   for (const [target, name] of [
     [7, () => L('Week of dailies', 'Semaine de défis')],
     [30, () => L('Month of dailies', 'Mois de défis')],
+    [100, () => L('Hundred days', 'Cent jours')],
   ] as const)
     out.push({
       id: `daily-streak-${target}`,
@@ -125,12 +223,16 @@ function buildGoals(): Goal[] {
       target,
       progress: () => dailyStats().bestStreak,
       name,
-      desc: () => L(`Complete a daily list ${target} days in a row.`, `Terminez une liste de défis ${target} jours de suite.`),
+      desc: () =>
+        L(
+          `Reach a ${target}-day daily streak (one missed day a week is forgiven).`,
+          `Atteignez une série de ${target} jours de défis (une journée manquée par semaine est pardonnée).`,
+        ),
     });
   out.push(
     ...tiers(
       'xp',
-      [5, 10, 25],
+      [5, 10, 25, 50, 75, 100],
       () => xpLevel(totalXp()).level,
       (n) => L(`Level ${n}`, `Niveau ${n}`),
       (n) => L(`Reach player level ${n}.`, `Atteignez le niveau joueur ${n}.`),
@@ -139,7 +241,7 @@ function buildGoals(): Goal[] {
   return out;
 }
 
-/** Every goal. New features (puzzle rush, packs…) add their goals to `buildGoals()`. */
+/** Every goal. New features add theirs to `buildGoals()`. */
 const GOALS: Goal[] = buildGoals();
 
 export const allGoals = (): readonly Goal[] => GOALS;

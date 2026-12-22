@@ -75,6 +75,13 @@ function minStep(lab: Lab[], cols: number): number {
   return min;
 }
 
+/** The smallest colour gap between any two free tiles, side by side or not: below it nobody could tell them apart. */
+function freeGap(lab: Lab[], pinned: boolean[]): number {
+  let min = Infinity;
+  for (let i = 0; i < lab.length; i++) for (let j = 0; j < i; j++) if (!pinned[i] && !pinned[j]) min = Math.min(min, dist(lab[i], lab[j]));
+  return min;
+}
+
 export function generate(rng: Rng, d: Difficulty): Gradient {
   const [cols, rows] = byLevel(d, [
     [5, 5],
@@ -93,8 +100,11 @@ export function generate(rng: Rng, d: Difficulty): Gradient {
     [0.82, 0.58],
   ] as const);
   const need = byLevel(d, [0.03, 0.026, 0.022, 0.02, 0.017]);
-  let lab: Lab[] = [];
-  for (let attempt = 0; attempt < 30; attempt++) {
+  const gap = byLevel(d, [0.03, 0.026, 0.022, 0.018, 0.014]);
+  const pinned = pins(cols, rows, kind);
+  let best: Lab[] = [];
+  let bestFit = -1;
+  for (let attempt = 0; attempt < 60 && bestFit < 1; attempt++) {
     const h = rng.int(0, 359);
     const turn = rng.chance(0.5) ? 1 : -1;
     const C = 0.11 + rng.next() * 0.05;
@@ -106,7 +116,7 @@ export function generate(rng: Rng, d: Difficulty): Gradient {
     if (rng.chance(0.5)) corners = [corners[1], corners[0], corners[3], corners[2]];
     const [tl, tr, bl, br] = corners;
     const chroma = (c: Lab) => Math.hypot(c[1], c[2]);
-    lab = Array.from({ length: cols * rows }, (_, i) => {
+    const lab = Array.from({ length: cols * rows }, (_, i) => {
       const u = (i % cols) / (cols - 1);
       const v = Math.floor(i / cols) / (rows - 1);
       const c = lerp(lerp(tl, tr, u), lerp(bl, br, u), v);
@@ -115,9 +125,9 @@ export function generate(rng: Rng, d: Difficulty): Gradient {
       const k = Math.min(2.5, want / Math.max(chroma(c), 1e-6));
       return fit([c[0], c[1] * k, c[2] * k]);
     });
-    if (minStep(lab, cols) >= need) break;
+    const clear = Math.min(minStep(lab, cols) / need, freeGap(lab, pinned) / gap);
+    if (clear > bestFit) [best, bestFit] = [lab, clear];
   }
-  const pinned = pins(cols, rows, kind);
   const free = pinned.flatMap((p, i) => (p ? [] : [i]));
   const order = rng.shuffle([...free]);
   // No free tile starts at home, so every one of them needs a move.
@@ -129,13 +139,13 @@ export function generate(rng: Rng, d: Difficulty): Gradient {
     });
   const start = pinned.map((_, i) => i);
   free.forEach((pos, k) => (start[pos] = order[k]));
-  return { cols, rows, colors: lab.map(css), pinned, start };
+  return { cols, rows, colors: best.map(css), pinned, start };
 }
 
-/** A position's tile is home. */
-export const home = (tiles: readonly number[], i: number) => tiles[i] === i;
+/** A position shows its own colour: its own tile, or one that looks exactly the same. */
+export const home = (colors: readonly string[], tiles: readonly number[], i: number) => colors[tiles[i]] === colors[i];
 
-export const isSolved = (tiles: readonly number[]) => tiles.every((t, i) => t === i);
+export const isSolved = (colors: readonly string[], tiles: readonly number[]) => tiles.every((_, i) => home(colors, tiles, i));
 
 /** A saved arrangement is valid when it's a permutation that keeps the pinned tiles home. */
 export function validTiles(v: unknown, g: Gradient): v is number[] {

@@ -14,6 +14,7 @@ export const beehive: PuzzleDef = {
     return L('Beehive', 'Ruche');
   },
   category: 'paths',
+  genVersion: 2,
   get rules() {
     return L('Count 1 to N through touching hexes. Tap to step.', 'Comptez de 1 à N d’un hexagone voisin à l’autre.');
   },

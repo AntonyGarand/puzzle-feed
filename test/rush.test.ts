@@ -2,11 +2,13 @@
 // Puzzle Rush: the pure picking and levelling rules, the stored records, and a run played through the
 // real view with fake games and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseRush, raceLevel, rushKey, rushLevel, rushPick } from '../src/core/rush';
-import { getProfile, recordRush, resetProfile, rushRecord, stats } from '../src/core/store';
+import { parseRush, raceLevel, rushKey, rushLevel, rushPick, rushPoints } from '../src/core/rush';
+import { getProfile, recordRush, resetProfile, rushRecord, setLevel, stats } from '../src/core/store';
 import type { CategoryId } from '../src/core/categories';
 import type { Difficulty, PuzzleCtx, PuzzleDef } from '../src/core/types';
 import { getSave } from '../src/core/saves';
+import { PUZZLES } from '../src/games';
+import { renderRush } from '../src/pages/rush';
 import { RushView } from '../src/pages/rush-play';
 
 /** A game that ends when its "win" or "lose" button is pressed. */
@@ -46,19 +48,43 @@ describe('rules', () => {
 
   it('steps Race up every two solves, up to Master', () => {
     expect([0, 1, 2, 3, 4, 7, 8, 30].map(raceLevel)).toEqual([1, 1, 2, 2, 3, 4, 5, 5]);
-    expect(rushLevel('race', 4, 1)).toBe(3);
+    expect(rushLevel({ mode: 'race', minutes: 1, solved: 4 }, 1, () => 900)).toBe(3);
   });
 
-  it('caps Classic at Hard', () => {
-    expect(rushLevel('classic', 10, 2)).toBe(2);
-    expect(rushLevel('classic', 0, 5)).toBe(3);
+  it('deals Classic at the player’s level, capped at Hard', () => {
+    const run = { mode: 'classic', minutes: 5, solved: 10 } as const;
+    expect(rushLevel(run, 2, (d) => 20 * d)).toBe(2);
+    expect(rushLevel(run, 5, (d) => 20 * d)).toBe(3);
+  });
+
+  it('lowers Classic to a level that fits the length of the run', () => {
+    const level = (minutes: 1 | 3 | 5) => rushLevel({ mode: 'classic', minutes, solved: 0 }, 5, (d) => 25 * d);
+    expect([level(1), level(3), level(5)]).toEqual([1, 3, 3]);
+    expect(rushLevel({ mode: 'classic', minutes: 1, solved: 0 }, 3, () => 900)).toBe(1);
+  });
+
+  it('scores a solve by its level in Classic, one each in Race', () => {
+    expect(([1, 2, 3] as const).map((l) => rushPoints('classic', l))).toEqual([1, 2, 3]);
+    expect(rushPoints('race', 5)).toBe(1);
+  });
+
+  it('only deals games short enough for the run', () => {
+    for (const minutes of [1, 3, 5] as const)
+      for (const own of [1, 3, 5] as const)
+        for (let i = 0; i < 200; i++) {
+          const run = { mode: 'classic', minutes, solved: 0 } as const;
+          const p = rushPick(PUZZLES, minutes, [], (d) => rushLevel(run, own, d.par), Math.random)!;
+          // On Hard, a 1-minute run used to deal games with a par of up to 100 s.
+          expect(p.def.par(p.level)).toBeLessThan((minutes * 60) / 1.3);
+        }
   });
 
   it('deals quick games only, never one of the last three', () => {
-    const defs = [fake('a'), fake('b'), fake('c'), fake('d'), fake('slow', 'cards', () => 300)];
+    const more = ['e', 'f', 'g', 'h', 'i'].map((id) => fake(id));
+    const defs = [fake('a'), fake('b'), fake('c'), fake('d'), ...more, fake('slow', 'cards', () => 300)];
     for (let i = 0; i < 50; i++) {
-      const p = rushPick(defs, ['a', 'b', 'c'], () => 1, Math.random)!;
-      expect(p.def.id).toBe('d');
+      const p = rushPick(defs, 3, ['a', 'b', 'c'], () => 1, Math.random)!;
+      expect(['a', 'b', 'c', 'slow']).not.toContain(p.def.id);
       expect(p.level).toBe(1);
     }
   });
@@ -66,15 +92,16 @@ describe('rules', () => {
   it('prefers another category than the last card', () => {
     const defs = [fake('a', 'logic'), fake('b', 'logic'), fake('w', 'words')];
     let words = 0;
-    for (let i = 0; i < 400; i++) if (rushPick(defs, ['a'], () => 1, Math.random)!.def.id === 'w') words++;
+    for (let i = 0; i < 400; i++) if (rushPick(defs, 3, ['a'], () => 1, Math.random)!.def.id === 'w') words++;
     // w weighs 1 against b's 0.25: about 80 %.
     expect(words).toBeGreaterThan(260);
   });
 
-  it('falls back to the quickest games when none is quick enough', () => {
-    const defs = [fake('x', 'cards', () => 900), fake('y', 'cards', () => 500)];
-    expect(['x', 'y']).toContain(rushPick(defs, [], () => 5, Math.random)!.def.id);
-    expect(rushPick([], [], () => 1, Math.random)).toBeNull();
+  it('falls back to the quickest games when too few are quick enough', () => {
+    const defs = Array.from({ length: 12 }, (_, i) => fake(`g${i}`, 'cards', () => 500 + i));
+    const dealt = new Set(Array.from({ length: 300 }, () => rushPick(defs, 1, [], () => 5, Math.random)!.def.id));
+    expect([...dealt].toSorted()).toEqual(['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7']);
+    expect(rushPick([], 1, [], () => 1, Math.random)).toBeNull();
   });
 });
 
@@ -88,6 +115,15 @@ describe('records', () => {
     expect(recordRush(k, 6)).toEqual({ best: true, prev: 4 });
     expect(rushRecord(k)).toMatchObject({ best: 6, runs: 3 });
     expect(rushRecord(rushKey('classic', 3))).toBeUndefined();
+  });
+
+  it('keeps Classic records from before points apart', () => {
+    getProfile().rush = { 'classic-3': { best: 4, at: 1, runs: 7 } };
+    expect(recordRush(rushKey('classic', 3), 3)).toEqual({ best: true, prev: undefined });
+    const el = document.createElement('div');
+    renderRush(el);
+    expect(el.querySelector('.rush-bests')!.textContent).toContain('—3—');
+    expect(el.textContent).toContain('in puzzles solved: 3 min: 4.');
   });
 
   it('never celebrates a zero', () => {
@@ -151,6 +187,19 @@ describe('a run', () => {
     expect(rushRecord(rushKey('race', 1))).toMatchObject({ best: 2, runs: 1 });
   });
 
+  it('scores Classic by level', () => {
+    for (const id of ['a', 'b', 'c', 'd']) setLevel(id, 2);
+    view.start('classic', 5);
+    view.setShown(true);
+    press('win');
+    vi.advanceTimersByTime(500);
+    press('win');
+    expect(score()).toBe('4');
+    vi.advanceTimersByTime(400_000);
+    expect(view.el.querySelector('.rush-end-score')!.textContent).toBe('4points');
+    expect(rushRecord(rushKey('classic', 5))).toMatchObject({ best: 4, runs: 1 });
+  });
+
   it('leaves game stats, levels and saves alone', () => {
     view.start('classic', 3);
     view.setShown(true);
@@ -162,7 +211,7 @@ describe('a run', () => {
     press('win');
     expect(stats(id).played).toBe(0);
     expect(getProfile().days).toEqual({});
-    expect(view.el.querySelector('[data-action="settings"]')!.hasAttribute('hidden')).toBe(true);
+    expect(view.el.querySelector('[data-action="settings"]:not([hidden])')).toBeNull();
   });
 
   it('starts over with Again', () => {

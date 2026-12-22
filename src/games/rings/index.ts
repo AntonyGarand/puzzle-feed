@@ -13,6 +13,8 @@ export const rings: PuzzleDef = {
     return L('Rings', 'Anneaux');
   },
   category: 'moves',
+  genVersion: { 1: 2 },
+  offByDefault: true,
   undo: true,
   get rules() {
     return L('Move rings one at a time, never big on small.', 'Déplacez les anneaux un à un, jamais un gros sur un petit.');

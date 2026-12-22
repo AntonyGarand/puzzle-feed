@@ -24,6 +24,8 @@ export interface PegsPuzzle {
   diag: boolean;
   /** Cell the last peg must end on, or -1 for anywhere. */
   goal: number;
+  /** A winning line, when the generator knows one. */
+  sol?: Jump[];
 }
 
 export interface Jump {
@@ -32,36 +34,75 @@ export interface Jump {
   to: number;
 }
 
-/** Every legal jump on a board (all of them, or only those from `only`). */
-export function jumps(P: Pick<PegsPuzzle, 'cols' | 'rows' | 'holes' | 'diag'>, peg: boolean[], only = -1): Jump[] {
-  const { cols, rows, holes } = P;
-  const out: Jump[] = [];
-  const dirs = P.diag ? [...ORTHO, ...DIAG] : ORTHO;
-  for (let i = only < 0 ? 0 : only; i < (only < 0 ? cols * rows : only + 1); i++) {
-    if (!peg[i]) continue;
-    const r = Math.floor(i / cols),
-      c = i % cols;
-    for (const [dr, dc] of dirs) {
+type Shape = Pick<PegsPuzzle, 'cols' | 'rows' | 'holes' | 'diag'>;
+
+const lineCache = new WeakMap<boolean[], Jump[]>();
+/** Every jump the board's shape allows, whatever pegs stand on it. */
+function boardLines({ cols, rows, holes, diag }: Shape): Jump[] {
+  let out = lineCache.get(holes);
+  if (out) return out;
+  out = [];
+  for (let from = 0; from < cols * rows; from++) {
+    const r = Math.floor(from / cols),
+      c = from % cols;
+    for (const [dr, dc] of diag ? [...ORTHO, ...DIAG] : ORTHO) {
       const r2 = r + 2 * dr,
         c2 = c + 2 * dc;
       if (r2 < 0 || r2 >= rows || c2 < 0 || c2 >= cols) continue;
       const over = (r + dr) * cols + c + dc,
         to = r2 * cols + c2;
-      if (holes[to] && !peg[to] && peg[over]) out.push({ from: i, over, to });
+      if (holes[from] && holes[over] && holes[to]) out.push({ from, over, to });
     }
   }
+  lineCache.set(holes, out);
   return out;
 }
 
-/** The classic 33-hole cross, every hole filled but the centre. */
-function cross(): PegsPuzzle {
-  const holes = Array.from({ length: 49 }, (_, i) => {
-    const r = Math.floor(i / 7),
-      c = i % 7;
-    return (r >= 2 && r <= 4) || (c >= 2 && c <= 4);
-  });
-  const pegs = holes.map((h, i) => (h && i !== 24 ? i : -1)).filter((i) => i >= 0);
-  return { cols: 7, rows: 7, holes, pegs, diag: false, goal: 24 };
+/** Every legal jump on a board (all of them, or only those from `only`). */
+export const jumps = (P: Shape, peg: boolean[], only = -1): Jump[] =>
+  boardLines(P).filter((j) => peg[j.from] && peg[j.over] && !peg[j.to] && (only < 0 || j.from === only));
+
+/** Master boards: `o` is a hole. All of them have 31 to 39 holes. */
+const SHAPES: string[][] = [
+  // cross
+  ['..ooo..', '..ooo..', 'ooooooo', 'ooooooo', 'ooooooo', '..ooo..', '..ooo..'],
+  // rounded cross
+  ['..ooo..', '.ooooo.', 'ooooooo', 'ooooooo', 'ooooooo', '.ooooo.', '..ooo..'],
+  // off-centre cross
+  ['..ooo...', '..ooo...', '..ooo...', 'oooooooo', 'oooooooo', 'oooooooo', '..ooo...', '..ooo...'],
+  // square without corners
+  ['.oooo.', 'oooooo', 'oooooo', 'oooooo', 'oooooo', '.oooo.'],
+  // hourglass
+  ['ooooooo', '.ooooo.', '.ooooo.', '..ooo..', '.ooooo.', '.ooooo.', 'ooooooo'],
+  // wide octagon
+  ['.ooooo.', 'ooooooo', 'ooooooo', 'ooooooo', '.ooooo.'],
+  // arrowhead
+  ['...o...', '..ooo..', '.ooooo.', 'ooooooo', 'ooooooo', '.ooooo.', '.ooooo.'],
+];
+
+/**
+ * A Master board: a full-size shape with straight jumps only and a goal hole. Starting from one peg on
+ * the goal, "unjump" until `want` pegs stand, so playing the moves backwards wins.
+ */
+function shaped(rng: Rng, want: number): PegsPuzzle {
+  for (;;) {
+    const shape = rng.pick(SHAPES);
+    const holes = shape.flatMap((r) => [...r].map((ch) => ch === 'o'));
+    const board = { rows: shape.length, cols: shape[0].length, holes, diag: false };
+    const goal = rng.pick(holes.flatMap((h, i) => (h ? [i] : [])));
+    const peg = holes.map((_, i) => i === goal);
+    const sol: Jump[] = [];
+    while (sol.length < want - 1) {
+      const opts = boardLines(board).filter((j) => peg[j.to] && !peg[j.over] && !peg[j.from]);
+      if (!opts.length) break;
+      const m = rng.pick(opts);
+      peg[m.to] = false;
+      peg[m.from] = peg[m.over] = true;
+      sol.push(m);
+    }
+    if (sol.length < want - 1) continue;
+    return { ...board, pegs: peg.flatMap((v, i) => (v ? [i] : [])), goal, sol: sol.reverse() };
+  }
 }
 
 /** Share of random playouts that clear the board: a cheap "how forgiving is it" measure. */
@@ -88,7 +129,7 @@ function luck(rng: Rng, P: PegsPuzzle, tries: number): number {
  * extra empty holes only add options, so the board stays solvable.
  */
 export function genPegs(rng: Rng, d: Difficulty): PegsPuzzle {
-  if (d === 5) return cross();
+  if (d === 5) return shaped(rng, 20);
   const size = byLevel(d, [5, 5, 6, 7, 7]);
   const want = byLevel(d, [6, 8, 11, 14, 14]);
   const maxLuck = byLevel(d, [0.6, 0.35, 0.2, 0.1, 0.1]);
@@ -159,7 +200,7 @@ export function genPegs(rng: Rng, d: Difficulty): PegsPuzzle {
       bestLuck = l;
     }
   }
-  return best ?? cross();
+  return best ?? shaped(rng, want);
 }
 
 /** What the solver knows about a position. */
@@ -168,43 +209,75 @@ export type PegVerdict = { status: 'win'; next: Jump | null } | { status: 'dead'
 /**
  * Peg solver with memory: positions proven solvable keep their next jump, positions proven hopeless
  * are remembered, and a search that runs out of budget proves nothing (it is never cached as dead).
+ * The generator's own winning line (`P.sol`) is known from the start.
  */
-export function pegSolver(P: Pick<PegsPuzzle, 'cols' | 'rows' | 'holes' | 'diag' | 'goal'>) {
-  const win = new Map<string, Jump | null>();
-  const dead = new Set<string>();
+export function pegSolver(P: PegsPuzzle) {
   const N = P.cols * P.rows;
-  const key = (p: boolean[]) => {
-    let s = '';
-    for (let i = 0; i < N; i += 30) {
-      let v = 0;
-      for (let j = i; j < Math.min(N, i + 30); j++) v = v * 2 + (p[j] ? 1 : 0);
-      s += `${v.toString(36)},`;
+  // Every jump the board allows, whatever the pegs. Positions are keyed by one bit per hole (at most 49).
+  const lines = boardLines(P);
+  let holes = 0;
+  const bit = P.holes.map((h) => (h ? 2 ** holes++ : 0));
+  const win = new Map<number, Jump | null>();
+  const dead = new Set<number>();
+  // With a goal, weigh each peg by how much it can still bring there: no jump ever raises the total
+  // (golden-ratio weights), so once it drops below 1 the goal is out of reach.
+  const PHI = (Math.sqrt(5) - 1) / 2;
+  const weight = Array.from({ length: N }, (_, i) =>
+    P.goal < 0 ? 0 : PHI ** (Math.abs(Math.floor(i / P.cols) - Math.floor(P.goal / P.cols)) + Math.abs((i % P.cols) - (P.goal % P.cols))),
+  );
+  const prune = P.goal >= 0 && !P.diag;
+  let key = 0,
+    left = 0,
+    sum = 0;
+  const p = new Uint8Array(N);
+  const load = (peg: readonly boolean[]) => {
+    key = left = sum = 0;
+    for (let i = 0; i < N; i++) {
+      p[i] = peg[i] ? 1 : 0;
+      if (p[i]) {
+        key += bit[i];
+        left++;
+        sum += weight[i];
+      }
     }
-    return s;
   };
-  const won = (p: boolean[]) => {
-    let c = 0;
-    for (const v of p) if (v) c++;
-    return c === 1 && (P.goal < 0 || p[P.goal]);
+  /** Plays (`on`) or takes back a jump. */
+  const step = (j: Jump, on: boolean) => {
+    const s = on ? 1 : -1;
+    p[j.from] = p[j.over] = on ? 0 : 1;
+    p[j.to] = on ? 1 : 0;
+    key += s * (bit[j.to] - bit[j.from] - bit[j.over]);
+    sum += s * (weight[j.to] - weight[j.from] - weight[j.over]);
+    left -= s;
   };
+  const won = () => left === 1 && (P.goal < 0 || p[P.goal] === 1);
+  if (P.sol) {
+    const start = new Array<boolean>(N).fill(false);
+    for (const i of P.pegs) start[i] = true;
+    load(start);
+    for (const j of P.sol) {
+      win.set(key, j);
+      step(j, true);
+    }
+  }
   return (peg: boolean[], budget: number): PegVerdict => {
     let nodes = 0;
     let capped = false;
-    const go = (p: boolean[]): boolean => {
-      if (won(p)) return true;
-      const k = key(p);
+    const go = (): boolean => {
+      if (won()) return true;
+      const k = key;
       if (win.has(k)) return true;
       if (dead.has(k)) return false;
+      if (prune && sum < 1 - 1e-9) return false;
       if (++nodes > budget) {
         capped = true;
         return false;
       }
-      for (const j of jumps(P, p)) {
-        p[j.from] = p[j.over] = false;
-        p[j.to] = true;
-        const ok = go(p);
-        p[j.from] = p[j.over] = true;
-        p[j.to] = false;
+      for (const j of lines) {
+        if (!p[j.from] || !p[j.over] || p[j.to]) continue;
+        step(j, true);
+        const ok = go();
+        step(j, false);
         if (ok) {
           win.set(k, j);
           return true;
@@ -214,8 +287,9 @@ export function pegSolver(P: Pick<PegsPuzzle, 'cols' | 'rows' | 'holes' | 'diag'
       dead.add(k);
       return false;
     };
-    const p = peg.slice();
-    if (go(p)) return { status: 'win', next: won(p) ? null : (win.get(key(p)) ?? null) };
+    load(peg);
+    const start = key;
+    if (go()) return { status: 'win', next: win.get(start) ?? null };
     return capped ? { status: 'capped' } : { status: 'dead' };
   };
 }

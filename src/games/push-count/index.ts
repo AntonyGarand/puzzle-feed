@@ -2,13 +2,14 @@ import { L } from '../../core/i18n';
 import { byLevel, type PuzzleDef } from '../../core/types';
 import type { Rules } from '../../kits/push/engine';
 import { playPush } from '../../kits/push/game';
-import { generate } from '../../kits/push/gen';
+import { generateRoom } from '../../kits/move/pushgen';
 
 const RULES: Rules = { wrap: false, ice: false, counted: true, every: 0, lead: 0 };
 
 export const pushCount: PuzzleDef = {
   id: 'push-count',
   offByDefault: true,
+  genVersion: 2,
   get name() {
     return L('Counted Push', 'Poussées comptées');
   },
@@ -47,7 +48,7 @@ export const pushCount: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [30, 55, 95, 145, 220]),
+  par: (d) => byLevel(d, [30, 55, 95, 155, 240]),
   create(ctx) {
     const d = ctx.difficulty;
     const [w, h] = byLevel<[number, number]>(d, [
@@ -57,17 +58,16 @@ export const pushCount: PuzzleDef = {
       [8, 7],
       [8, 8],
     ]);
-    const level = generate(ctx.rng, RULES, {
-      w,
-      h,
-      boxes: byLevel(d, [2, 2, 3, 3, 3]),
-      wallP: 0.22,
-      minPush: byLevel(d, [5, 8, 10, 12, 13]),
-      nodes: byLevel(d, [20000, 30000, 40000, 40000, 40000]),
-      work: byLevel(d, [80000, 120000, 150000, 150000, 150000]),
-      // Easy leaves one spare push per crate; from Medium on, every push counts.
-      slack: d === 1 ? 1 : 0,
-    });
-    return playPush(ctx, level, RULES, 'count');
+    const [lo, hi] = byLevel<[number, number]>(d, [
+      [6, 8],
+      [10, 13],
+      [14, 17],
+      [18, 21],
+      [22, 26],
+    ]);
+    const room = generateRoom(ctx.rng, { w, h, boxes: byLevel(d, [2, 2, 3, 4, 4]), lo, hi, maxEach: 12, budget: 45000 });
+    // Easy leaves one spare push per crate; from Medium on, every push counts.
+    const slack = d === 1 ? 1 : 0;
+    return playPush(ctx, { ...room, counts: room.per.map((n) => n + slack) }, RULES, 'count');
   },
 };

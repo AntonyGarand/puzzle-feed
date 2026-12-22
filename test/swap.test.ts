@@ -61,6 +61,22 @@ describe('swap rules', () => {
     expect(levelFor(5).n).toBeGreaterThan(levelFor(1).n);
   });
 
+  it('random swaps win less often on each harder level', () => {
+    const wins = LEVELS.map((d) => {
+      let n = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const s = createLevel(d, new Rng(seed * 7919 + d));
+        const rng = new Rng(seed);
+        let out = '';
+        while (!out) out = play(s, ...rng.pick(validMoves(s.grid, s.n)))!.outcome;
+        if (out === 'win') n++;
+      }
+      return n;
+    });
+    expect(wins).toEqual(wins.toSorted((a, b) => b - a));
+    expect(wins[4]).toBeGreaterThan(0);
+  });
+
   it('finds runs of 3 or more, across and down', () => {
     // 4×4: a row of 4 zeros on top, a column of 3 ones on the right below it.
     const g = [0, 0, 0, 0, 2, 3, 2, 1, 3, 2, 3, 1, 2, 3, 2, 1];

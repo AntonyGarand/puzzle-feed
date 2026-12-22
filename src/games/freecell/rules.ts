@@ -1,6 +1,7 @@
 import type { Rng } from '../../core/rng';
 import type { Difficulty } from '../../core/types';
 import { deck, isRed, rank, suit, type Card } from '../../kits/card/cards';
+import { dealInBand, winRate, type Band } from '../../kits/card/pick';
 
 /** FreeCell rules engine + a small best-first solver (pure; no DOM). */
 export interface FState {
@@ -327,18 +328,79 @@ function easeDeal(s: FState, rng: Rng, maxRank: number, depth: number) {
 }
 
 /**
- * Deal for a difficulty level that the solver proved winnable: the first deal gets a full search (as
- * before), later ones a quick look. Each quick look proves at least half of 3-cell deals, so running
- * out (about 1 in 10^7 on Master, never seen on other levels) is practically impossible.
+ * A careless player: any useful move at random (a card home, cards onto a matching cascade), else parks any card in
+ * a free cell or an empty cascade. It only avoids positions it has already seen. How often it wins says how
+ * forgiving a deal is.
+ */
+export function carelessF(s0: FState, rng: Rng): boolean {
+  let s = cloneF(s0);
+  autoF(s);
+  const seen = new Set<number>();
+  for (let step = 0; step < 160; step++) {
+    if (wonF(s)) return true;
+    seen.add(hashF(s));
+    const good: FMove[] = [],
+      park: FMove[] = [];
+    const cells = freeCells(s) > 0;
+    const lim = maxRun(s, false),
+      limE = maxRun(s, true);
+    /** Everything `n` cards from pile `p` (the lowest being `c`) can do. */
+    const add = (p: string, i: number, c: Card, n: number) => {
+      if (n === 1 && fitsFoundF(s, c)) good.push({ p, i, to: 'f' });
+      s.cas.forEach((dst, b) => {
+        if (dst.length) {
+          if (n <= lim && fitsOnF(c, dst[dst.length - 1])) good.push({ p, i, to: 't' + b });
+        } else if (n <= limE && (i || p[0] === 'c')) park.push({ p, i, to: 't' + b });
+      });
+      if (n === 1 && cells && p[0] === 't') park.push({ p, i, to: 'c' });
+    };
+    s.cells.forEach((c, k) => c >= 0 && add('c' + k, 0, c, 1));
+    s.cas.forEach((col, a) => {
+      if (!col.length) return;
+      const run = runStart(col),
+        top = col.length - 1;
+      add('t' + a, run, col[run], col.length - run);
+      if (run < top) add('t' + a, top, col[top], 1);
+    });
+    let next: FState | null = null;
+    for (const m of [...rng.shuffle(good), ...rng.shuffle(park)]) {
+      const n = cloneF(s);
+      moveF(n, m.p, m.i, m.to);
+      autoF(n);
+      if (seen.has(hashF(n))) continue;
+      next = n;
+      break;
+    }
+    if (!next) return false;
+    s = next;
+  }
+  return false;
+}
+
+/** How often a careless player should win, per level (Master also has one free cell less). */
+const BANDS_F: readonly [Band, Band, Band, Band, Band] = [
+  [0.3, 1],
+  [0.1, 0.3],
+  [0.04, 0.1],
+  [0.02, 0.05],
+  [0, 0.02],
+];
+
+/**
+ * Deal for a difficulty level: the solver proved it winnable, and a careless player wins it about as often as the
+ * level's band says.
  */
 export function genF(d: Difficulty, rng: Rng): FState {
   const cells = d === 5 ? 3 : 4;
-  for (let t = 0, spent = 0; ; t++) {
-    const s = dealF(deck(rng), cells);
-    if (d === 1) easeDeal(s, rng, 2, 2);
-    else if (d === 2) easeDeal(s, rng, 1, 3);
-    const budget = t ? 1000 : 4000;
-    spent += budget;
-    if (solveF(s, budget) === 'win' || spent >= 25000) return s;
-  }
+  // Each quick look proves at least half of the deals (even with 3 cells), so running out is practically impossible.
+  const winnable = () => {
+    for (let t = 0; ; t++) {
+      const s = dealF(deck(rng), cells);
+      if (d === 1) easeDeal(s, rng, 2, 2);
+      else if (d === 2) easeDeal(s, rng, 1, 3);
+      if (solveF(s, 1000) === 'win' || t > 25) return s;
+    }
+  };
+  const band = BANDS_F[d - 1];
+  return dealInBand(winnable, (s) => winRate(() => carelessF(s, rng), 40, band), band, 6);
 }

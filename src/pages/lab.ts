@@ -1,7 +1,7 @@
 import { confirmSheet, openSheet, sheetOpen } from '../ui/sheet';
-import { L, locale, setLocale, setWordLocale, wordLocale, type Locale } from '../core/i18n';
+import { L, locale, setLocale, setWordLocale, type Locale } from '../core/i18n';
 import { Card, isUndoKey, type DailyRef } from '../app/card/card';
-import { dailySaveKey, getSave, packSaveKey, type Save } from '../core/saves';
+import { dailySaveKey, getSave, packSaveKey, resumable, type Save } from '../core/saves';
 import { PACK_SIZE, packSeed, type PackRef } from '../core/packs';
 import type { DailyEntry } from '../core/store';
 import { setPath } from '../app/nav';
@@ -48,7 +48,7 @@ export class LabView {
       : level
         ? undefined
         : getSave(def.id);
-    const save = saved && (!def.localized || (saved.locale ?? 'en') === wordLocale()) ? saved : undefined;
+    const save = resumable(def, saved);
     // Explicit args (no defaults): "New puzzle" passes `undefined` to mean a fresh game, which a default
     // parameter would silently turn back into the old save.
     const start = (lvl: Difficulty | undefined, resume: Save | undefined, code: ShareCode | undefined) => {
@@ -114,10 +114,7 @@ export class LabView {
   openDaily(def: PuzzleDef, entry: DailyEntry, ref: DailyRef, count: number, next: () => void) {
     this.close();
     const saved = getSave(dailySaveKey(ref.date, ref.level, ref.index), 'daily');
-    const resume =
-      saved && saved.seed === entry.seed && saved.level === ref.level && (!def.localized || (saved.locale ?? 'en') === locale())
-        ? saved
-        : undefined;
+    const resume = saved && saved.seed === entry.seed && saved.level === ref.level ? resumable(def, saved) : undefined;
     const note = h('span', { class: 'small muted' });
     const card = new Card(def, next, {
       lab: true,
@@ -149,10 +146,7 @@ export class LabView {
     this.close();
     const seed = packSeed(def.id, ref.level, ref.index);
     const saved = getSave(packSaveKey(def.id, ref.level, ref.index), 'pack');
-    const resume =
-      saved && saved.seed === seed && saved.level === ref.level && (!def.localized || (saved.locale ?? 'en') === locale())
-        ? saved
-        : undefined;
+    const resume = saved && saved.seed === seed && saved.level === ref.level ? resumable(def, saved) : undefined;
     const note = h('span', { class: 'small muted' });
     const card = new Card(def, next, {
       lab: true,

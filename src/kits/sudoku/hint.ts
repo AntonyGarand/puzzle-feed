@@ -1,28 +1,14 @@
 import { L } from '../../core/i18n';
 import type { Hint, PuzzleInstance } from '../../core/types';
 import { directPlace } from './notes';
+import { reasoner, type ReasonOpts } from './steps';
+import { and, cap, isAre, or, unitName, where, type HUnit } from './words';
 
 /**
  * Step-by-step guide for the number-entry grids (sudoku family, cross sums, latin squares).
  * Core rules work on "distinct" units (no repeated digit; `full` = holds every digit once; `sum` = adds up).
  * Games add their own rules (signs, cages, edge clues) through `pre` / `post`.
  */
-
-type Kind = 'row' | 'col' | 'box' | 'shape' | 'cage' | 'run';
-
-export interface HUnit {
-  kind: Kind;
-  cells: number[];
-  /** Row / column number (0-based). */
-  idx?: number;
-  sum?: number | undefined;
-  /** Holds every digit 1..n exactly once. */
-  full?: boolean;
-  /** For runs. */
-  across?: boolean;
-  /** Clue elements to outline (sum label…). */
-  clue?: Element[];
-}
 
 interface Found {
   text: string;
@@ -48,80 +34,14 @@ interface Kit {
 
 type Rule = (k: Kit) => Found | null;
 
-export interface HintOpts {
-  n: number;
+export interface HintOpts extends ReasonOpts {
   givens: number[];
   sol: number[];
-  cells: Element[];
-  units: HUnit[];
   vals: () => number[];
   place: (i: number, v: number) => void;
-  /** Fallback wording: [en "its row, column and box", fr "sa rangée, sa colonne et son bloc"]. */
-  scope: [string, string];
   pre?: Record<string, Rule>;
   post?: Record<string, Rule>;
 }
-
-const join = (xs: (string | number)[], w: string) =>
-  xs.length <= 1 ? String(xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${w} ${xs[xs.length - 1]}`;
-/** "1, 2 and 3" / "1, 2 et 3". */
-export const and = (xs: (string | number)[]) => join(xs, L('and', 'et'));
-/** "1 + 4 or 2 + 3" / "… ou …". */
-export const or = (xs: (string | number)[]) => join(xs, L('or', 'ou'));
-export const isAre = (xs: unknown[]) => (xs.length === 1 ? L('is', 'est') : L('are', 'sont'));
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** "row 3" / "la rangée 3", "this box" / "ce bloc"… */
-const unitName = (u: HUnit) => {
-  const k = (u.idx ?? 0) + 1;
-  switch (u.kind) {
-    case 'row':
-      return L(`row ${k}`, `la rangée ${k}`);
-    case 'col':
-      return L(`column ${k}`, `la colonne ${k}`);
-    case 'box':
-      return L('this box', 'ce bloc');
-    case 'shape':
-      return L('this shape', 'cette forme');
-    case 'cage':
-      return L('this cage', 'cette cage');
-    case 'run':
-      return L('this run', 'ce segment');
-  }
-};
-
-const ORDER: Kind[] = ['row', 'col', 'box', 'shape', 'cage', 'run'];
-const own = (u: HUnit): [string, string] => {
-  switch (u.kind) {
-    case 'row':
-      return ['row', 'sa rangée'];
-    case 'col':
-      return ['column', 'sa colonne'];
-    case 'box':
-      return ['box', 'son bloc'];
-    case 'shape':
-      return ['shape', 'sa forme'];
-    case 'cage':
-      return ['cage', 'sa cage'];
-    case 'run':
-      return u.across ? ['across run', 'son segment horizontal'] : ['down run', 'son segment vertical'];
-  }
-};
-/** "its row and column" / "sa rangée et sa colonne". */
-const where = (us: HUnit[]) => {
-  const sorted = [...new Set(us)].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
-  const names = [...new Set(sorted.map((u) => own(u).join('|')))].map((s) => s.split('|'));
-  return L(
-    `its ${join(
-      names.map((x) => x[0]),
-      'and',
-    )}`,
-    join(
-      names.map((x) => x[1]),
-      'et',
-    ),
-  );
-};
 
 function subsets(avail: number[], k: number, s: number): number[][] {
   const out: number[][] = [];
@@ -310,6 +230,7 @@ export function makeHint(o: HintOpts): () => Hint | null {
   const rules: Record<string, Rule> = { ...o.pre, ...CORE, ...o.post };
   const used = new Map<string, number>();
   let step = 0;
+  const reason = reasoner(o);
 
   return () => {
     const vals = o.vals();
@@ -360,11 +281,18 @@ export function makeHint(o: HintOpts): () => Hint | null {
       }
     }
     if (!found) {
-      // Honest fallback: the most constrained cell, from the solution.
+      const r = reason(vals, (i, ds) => kit.witness(i, ds));
+      if (r && o.sol[r.i] === r.v) found = { text: r.text, why: r.why, at: [r.i], moves: [[r.i, r.v]] };
+    }
+    if (!found) {
+      // Out of short explanations: give the most constrained cell, and say so.
       const i = empties.reduce((b, c) => (free(c).length < free(b).length ? c : b));
       const v = o.sol[i];
       found = {
-        text: L(`Only ${v} fits here (check ${o.scope[0]}).`, `Seul le ${v} va ici (vérifiez ${o.scope[1]}).`),
+        text: L(
+          `No short step decides a cell here. This one is ${v}: any other number runs into a dead end, but only further on.`,
+          `Aucune étape courte ne décide d’une case ici. Celle-ci est ${v} : tout autre chiffre mène à une impasse, mais seulement plus loin.`,
+        ),
         why: [],
         at: [i],
         moves: [[i, v]],

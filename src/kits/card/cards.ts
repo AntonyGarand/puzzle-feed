@@ -113,11 +113,11 @@ export function pileEl(p: string, x: number, y: number, heightCw = 1.4, extra = 
 
 /**
  * Vertical offsets (in card widths) for a stacked column: face-down cards first, then face-up.
- * Compresses so the column fits `maxH` card widths.
+ * Compresses so the column fits `maxH` card widths. `ca` is the height of a card in card widths.
  */
-export function fan(down: number, up: number, maxH: number, dOff = 0.2, uOff = 0.42): number[] {
+export function fan(down: number, up: number, maxH: number, dOff = 0.2, uOff = 0.42, ca = 1.4): number[] {
   const need = down * dOff + Math.max(0, up - 1) * uOff + (up ? 0 : -dOff);
-  const room = maxH - 1.4;
+  const room = maxH - ca;
   const k = need > room && need > 0 ? room / need : 1;
   const out: number[] = [];
   let y = 0;

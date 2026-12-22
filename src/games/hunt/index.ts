@@ -17,6 +17,7 @@ export const hunt: PuzzleDef = {
     return L('Drag through touching letters to spell words.', 'Glissez sur des lettres voisines pour former des mots.');
   },
   localized: true,
+  genVersion: 2,
   help: () => ({
     goal: L(
       'Find words hidden in the letter grid until the bar reaches its points target.',
@@ -264,6 +265,8 @@ export const hunt: PuzzleDef = {
     const pts = (w: string) => P(points(w.length), ['pt', 'pts'], ['pt', 'pts']);
     let lastRule = '';
     const used = new Map<string, number>();
+    type Found = { w: string; p: number[] };
+    /** Hints come in two steps: where a word starts (a nudge), then, once that tile is picked, the word itself. */
     const hint = (): Hint | null => {
       if (won) return null;
       const left = listed
@@ -273,29 +276,62 @@ export const hunt: PuzzleDef = {
         .sort((a, b) => a.w.length - b.w.length || (a.w < b.w ? -1 : 1));
       if (!left.length) return null;
       const els = (ix: number[]) => ix.map((i) => cells[i]);
-      const make = (x: { w: string; p: number[] }, text: string, why: Element[] = [], at = els(x.p)): Hint => ({
-        text,
-        why,
-        at,
-        play: () => {
-          path = x.p;
-          render();
-          submit();
-        },
-      });
       const diagAt = (p: number[]) =>
         p.findIndex((v, k) => k > 0 && Math.floor(v / n) !== Math.floor(p[k - 1] / n) && v % n !== p[k - 1] % n);
+      if (path.length) {
+        // The nudged word if its trace is still under way, else any word that goes on from these tiles.
+        const go = [...left]
+          .sort((a, b) => Number(b.w === nudged) - Number(a.w === nudged))
+          .map(({ w }) => ({ w, p: findPath(letters, n, w, undefined, path) }))
+          .find((x): x is Found => !!x.p);
+        if (go) {
+          const k = diagAt(go.p);
+          const turn =
+            k > 0
+              ? L(
+                  ` Diagonals count: it goes corner to corner from ${up(go.w[k - 1])} to ${up(go.w[k])}.`,
+                  ` Les diagonales comptent : il passe en coin du ${up(go.w[k - 1])} au ${up(go.w[k])}.`,
+                )
+              : '';
+          return {
+            text: L(
+              `From here, follow the tiles that touch: ${up(go.w)}, worth ${pts(go.w)}.${turn}`,
+              `À partir d’ici, suivez les tuiles qui se touchent : ${up(go.w)}, qui vaut ${pts(go.w)}.${turn}`,
+            ),
+            why: els(path),
+            at: els(go.p.slice(path.length)),
+            play: () => {
+              path = go.p;
+              render();
+              submit();
+            },
+          };
+        }
+      }
+      const nudge = (x: Found, text: string, why: Element[] = []): Hint => ({
+        text,
+        why,
+        at: [cells[x.p[0]]],
+        action: L('Start there', 'Partir de là'),
+        play: () => {
+          nudged = x.w;
+          path = [x.p[0]];
+          render();
+        },
+      });
+      const first = (x: Found) => up(x.w[0]);
       const rules: Record<string, () => Hint | null> = {
         extend: () => {
           for (const f of found.toReversed()) {
             const x = left.find((y) => y.w.length > f.length && y.w.startsWith(f));
             const tag = [...foundEl.children].find((el) => el.textContent === f);
+            const more = x ? x.w.length - f.length : 0;
             if (x)
-              return make(
+              return nudge(
                 x,
                 L(
-                  `You found ${up(f)}: add ${up(x.w.slice(f.length))} to make ${up(x.w)}, worth ${pts(x.w)}. Both words count.`,
-                  `Vous avez trouvé ${up(f)} : ajoutez ${up(x.w.slice(f.length))} pour former ${up(x.w)}, qui vaut ${pts(x.w)}. Les deux mots comptent.`,
+                  `You found ${up(f)}, but don’t stop there: ${more} more ${more > 1 ? 'letters at the end make' : 'letter at the end makes'} another word. Both count.`,
+                  `Vous avez trouvé ${up(f)}, mais ne vous arrêtez pas là : ${more} ${more > 1 ? 'lettres de plus à la fin forment' : 'lettre de plus à la fin forme'} un autre mot. Les deux comptent.`,
                 ),
                 tag ? [tag] : [],
               );
@@ -304,24 +340,26 @@ export const hunt: PuzzleDef = {
         },
         diag: () => {
           const x = left.find((y) => diagAt(y.p) > 0);
-          if (!x) return null;
-          const k = diagAt(x.p);
-          return make(
-            x,
-            L(
-              `Diagonals count too: ${up(x.w)} goes corner to corner from ${up(x.w[k - 1])} to ${up(x.w[k])}.`,
-              `Les diagonales comptent aussi : ${up(x.w)} passe en diagonale entre ${up(x.w[k - 1])} et ${up(x.w[k])}.`,
-            ),
+          return (
+            (x &&
+              nudge(
+                x,
+                L(
+                  `Tiles touch at the corners too. A ${x.w.length}-letter word starts on this ${first(x)} and takes a diagonal.`,
+                  `Les tuiles se touchent aussi par les coins. Un mot de ${x.w.length} lettres part de ce ${first(x)} et prend une diagonale.`,
+                ),
+              )) ||
+            null
           );
         },
         long: () => {
           const x = left[left.length - 1];
           if (x.w.length < minLen + 2) return null;
-          return make(
+          return nudge(
             x,
             L(
-              `Longer words pay more: ${up(x.w)} has ${x.w.length} letters and is worth ${pts(x.w)}, against 1 pt for 3 letters.`,
-              `Les mots longs rapportent plus : ${up(x.w)} a ${x.w.length} lettres et vaut ${pts(x.w)}, contre 1 pt pour 3 lettres.`,
+              `Longer words pay more. One of ${x.w.length} letters starts on this ${first(x)}, worth ${pts(x.w)}.`,
+              `Les mots longs rapportent plus. Un mot de ${x.w.length} lettres part de ce ${first(x)} et vaut ${pts(x.w)}.`,
             ),
             [bar],
           );
@@ -331,38 +369,33 @@ export const hunt: PuzzleDef = {
             const x = left.find((y) => y.w.includes(c) && y.w.length > c.length);
             if (!x) continue;
             const k = x.w.indexOf(c);
-            const inChunk = x.p.slice(k, k + c.length);
-            return make(
+            return nudge(
               x,
               L(
-                `Spot common chunks like ${up(c)}: build around these tiles and ${up(x.w)} appears.`,
-                `Repérez les groupes courants comme ${up(c)} : bâtissez autour de ces tuiles et ${up(x.w)} apparaît.`,
+                `Spot common chunks: these tiles spell ${up(c)}, and a ${x.w.length}-letter word starting on the ${first(x)} runs through them.`,
+                `Repérez les groupes courants : ces tuiles forment ${up(c)}, et un mot de ${x.w.length} lettres qui part du ${first(x)} passe par là.`,
               ),
-              els(inChunk),
-              els(x.p.filter((i) => !inChunk.includes(i))),
+              els(x.p.slice(k, k + c.length)),
             );
           }
           return null;
         },
-        any: () => {
-          const x = left[0];
-          return make(
-            x,
+        any: () =>
+          nudge(
+            left[0],
             L(
-              `${up(x.w)} is hidden here too. Each tile counts only once per word, but tiles can be reused in other words.`,
-              `${up(x.w)} se cache ici aussi. Une tuile ne sert qu’une fois par mot, mais elle peut resservir dans d’autres mots.`,
+              `A ${left[0].w.length}-letter word starts on this ${first(left[0])}. A tile counts once per word, but can serve again in others.`,
+              `Un mot de ${left[0].w.length} lettres part de ce ${first(left[0])}. Une tuile ne sert qu’une fois par mot, mais elle peut resservir dans d’autres.`,
             ),
-          );
-        },
+          ),
       };
       if (!found.length) {
-        lastRule = 'start';
         const x = left.find((y) => diagAt(y.p) < 0) ?? left[0];
-        return make(
+        return nudge(
           x,
           L(
-            `Start with short words: ${up(x.w)} is a chain of touching letters. Drag through them (or tap each one) to submit it for ${pts(x.w)}.`,
-            `Commencez par des mots courts : ${up(x.w)} est une chaîne de lettres qui se touchent. Glissez dessus (ou touchez-les une à une) pour ${pts(x.w)}.`,
+            `Start with short words. One of ${x.w.length} letters begins on this ${first(x)}: look at the tiles around it.`,
+            `Commencez par des mots courts. Un mot de ${x.w.length} lettres part de ce ${first(x)} : regardez les tuiles autour.`,
           ),
         );
       }
@@ -381,6 +414,8 @@ export const hunt: PuzzleDef = {
       }
       return null;
     };
+    /** The word the last nudge was about. */
+    let nudged = '';
 
     let typed = '';
     return {

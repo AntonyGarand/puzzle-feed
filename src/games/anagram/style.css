@@ -3,15 +3,21 @@
 }
 
 [data-puzzle='anagram'] .slots {
+  --cbw: var(--bw);
+  --csh: 3px;
   display: grid;
   grid-template-columns: repeat(var(--len), 1fr);
-  gap: 8px;
-  width: min(var(--board), calc(var(--len) * 58px));
+  gap: 7px;
+  width: min(var(--board), calc(var(--len) * 76px));
   padding: 0 3px 3px 0;
 }
 [data-puzzle='anagram'] .slots .cell {
-  font-size: clamp(18px, 6vw, 28px);
+  font-size: clamp(20px, calc(var(--board) / var(--len) * 0.5), 38px);
   text-transform: uppercase;
+}
+[data-puzzle='anagram'] .tiles {
+  gap: 10px;
+  margin-top: 14px;
 }
 [data-puzzle='anagram'] .slot {
   border-style: dashed;
@@ -22,7 +28,7 @@
   border-style: solid;
   background: var(--accent);
   color: var(--on-tone);
-  box-shadow: 3px 3px 0 var(--drop);
+  box-shadow: var(--csh) var(--csh) 0 var(--drop);
 }
 [data-puzzle='anagram'] .tiles .cell.used {
   opacity: 0.35;

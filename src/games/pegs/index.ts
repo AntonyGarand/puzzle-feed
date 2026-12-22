@@ -11,13 +11,14 @@ export const pegs: PuzzleDef = {
     return L('Pegs', 'Billes');
   },
   category: 'moves',
+  genVersion: { 5: 2 },
   get rules() {
     return L('Jump pegs over each other until only one is left.', 'Sautez les billes par-dessus les autres : gardez-en une.');
   },
   help: () => ({
     goal: L(
-      'Remove pegs by jumping over them until a single peg is left. On Master, that last peg must end in the centre hole.',
-      'Retirez des billes en sautant par-dessus jusqu’à ce qu’il n’en reste qu’une. En Maître, la dernière doit finir dans le trou du centre.',
+      'Remove pegs by jumping over them until a single peg is left. On Master, that last peg must end in the ringed hole.',
+      'Retirez des billes en sautant par-dessus jusqu’à ce qu’il n’en reste qu’une. En Maître, la dernière doit finir dans le trou cerclé.',
     ),
     steps: [
       L(
@@ -43,12 +44,12 @@ export const pegs: PuzzleDef = {
         'Ne laissez pas de billes isolées sur les bords : ramenez tôt les plus éloignées vers le centre.',
       ),
       L(
-        'On the cross, clear one arm at a time and keep the centre busy until the very end.',
-        'Sur la croix, videz un bras à la fois et gardez le centre occupé jusqu’à la toute fin.',
+        'On Master, plan backwards: which two pegs can make the very last jump into the ringed hole?',
+        'En Maître, planifiez à rebours : quelles deux billes peuvent faire le tout dernier saut vers le trou cerclé?',
       ),
     ],
   }),
-  par: (d) => byLevel(d, [40, 70, 120, 180, 420]),
+  par: (d) => byLevel(d, [40, 70, 120, 180, 300]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const B = genPegs(rng, d);
@@ -86,7 +87,7 @@ export const pegs: PuzzleDef = {
       const tg = new Set(targets().map((j) => j.to));
       cells.forEach((el, i) => {
         if (!holes[i]) return;
-        el.className = `cell hole${peg[i] ? ' has' : ''}${i === sel ? ' sel' : ''}${tg.has(i) ? ' hint' : ''}${i === goal ? ' goal' : ''}`;
+        el.className = `cell hole${peg[i] ? ' has' : ''}${i === sel ? ' sel' : ''}${tg.has(i) ? ' hint' : ''}${i === goal ? ' target' : ''}`;
         el.setAttribute(
           'aria-label',
           peg[i] ? L('peg', 'bille') : tg.has(i) ? L('landing hole', 'trou d’arrivée') : L('empty hole', 'trou vide'),
@@ -99,7 +100,7 @@ export const pegs: PuzzleDef = {
           stuck
             ? L(' · no jumps left · undo', ' · plus aucun saut · annulez')
             : goal >= 0
-              ? L(' · finish in the centre', ' · finissez au centre')
+              ? L(' · end in the ring', ' · finir dans le cercle')
               : ''
         }`,
       );
@@ -207,7 +208,7 @@ export const pegs: PuzzleDef = {
     let memo: { key: string; v: PegVerdict } | null = null;
     const verdict = () => {
       const key = peg.map((v) => (v ? 1 : 0)).join('');
-      if (memo?.key !== key) memo = { key, v: solver(peg, 150000) };
+      if (memo?.key !== key) memo = { key, v: solver(peg, 50000) };
       return memo.v;
     };
     const after = (j: Jump) => {
@@ -243,12 +244,12 @@ export const pegs: PuzzleDef = {
         kind: 'stuck',
         text: lone.length
           ? L(
-              `No sequence of jumps clears these ${left} pegs down to one${goal >= 0 ? ' in the centre' : ''}: the outlined ${lone.length === 1 ? 'peg is' : 'pegs are'} cut off from the rest. Undo a jump.`,
-              `Aucune suite de sauts ne réduit ces ${left} billes à une seule${goal >= 0 ? ' au centre' : ''} : ${lone.length === 1 ? 'la bille encadrée est isolée' : 'les billes encadrées sont isolées'} du reste. Annulez un saut.`,
+              `No sequence of jumps clears these ${left} pegs down to one${goal >= 0 ? ' in the ringed hole' : ''}: the outlined ${lone.length === 1 ? 'peg is' : 'pegs are'} cut off from the rest. Undo a jump.`,
+              `Aucune suite de sauts ne réduit ces ${left} billes à une seule${goal >= 0 ? ' dans le trou cerclé' : ''} : ${lone.length === 1 ? 'la bille encadrée est isolée' : 'les billes encadrées sont isolées'} du reste. Annulez un saut.`,
             )
           : L(
-              `No sequence of jumps clears these ${left} pegs down to one${goal >= 0 ? ' in the centre' : ''} any more. Undo a jump and try another.`,
-              `Plus aucune suite de sauts ne réduit ces ${left} billes à une seule${goal >= 0 ? ' au centre' : ''}. Annulez un saut et essayez-en un autre.`,
+              `No sequence of jumps clears these ${left} pegs down to one${goal >= 0 ? ' in the ringed hole' : ''} any more. Undo a jump and try another.`,
+              `Plus aucune suite de sauts ne réduit ces ${left} billes à une seule${goal >= 0 ? ' dans le trou cerclé' : ''}. Annulez un saut et essayez-en un autre.`,
             ),
         why: lone.map((i) => cells[i]),
         at: [cells[done[done.length - 1].to]],
@@ -283,8 +284,8 @@ export const pegs: PuzzleDef = {
         kinds.push({
           kind: 'last',
           text: L(
-            `Two pegs left, side by side: jump one over the other to finish with a single peg${goal >= 0 ? ' in the centre' : ''}.`,
-            `Il reste deux billes côte à côte : sautez l’une par-dessus l’autre pour finir avec une seule bille${goal >= 0 ? ' au centre' : ''}.`,
+            `Two pegs left, side by side: jump one over the other to finish with a single peg${goal >= 0 ? ' in the ringed hole' : ''}.`,
+            `Il reste deux billes côte à côte : sautez l’une par-dessus l’autre pour finir avec une seule bille${goal >= 0 ? ' dans le trou cerclé' : ''}.`,
           ),
         });
       if (all.length === 1)

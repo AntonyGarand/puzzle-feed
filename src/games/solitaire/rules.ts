@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/rng';
 import { deck, isRed, rank, suit, type Card } from '../../kits/card/cards';
+import { dealInBand, winRate, type Band } from '../../kits/card/pick';
 
 /** Klondike rules engine (pure; no DOM). */
 interface KCol {
@@ -362,11 +363,56 @@ export function greedyK(s0: KState, r: KRules, maxSteps = 900): boolean {
 }
 
 /**
- * A deal the greedy player wins under the real rules (so it is certainly winnable). Each deal has at
- * least a 1.2% chance (Master: draw 3, 3 passes), so 3000 tries all failing is a ~1e-16 event.
+ * A careless player: any useful move at random (a card home, a hidden card turned over, the waste card played),
+ * else the stock. How often it wins says how forgiving a deal is.
  */
-export function genK(rng: Rng, r: KRules, tries = 3000): KState {
+export function carelessK(s0: KState, r: KRules, rng: Rng): boolean {
+  const s = cloneK(s0);
+  for (let idle = 0; ;) {
+    if (wonK(s) || trivialK(s)) return true;
+    const moves: KMove[] = [];
+    const add = (p: string, i: number, to: string) => {
+      if (moveK(s, p, i, to, true)) moves.push({ p, i, to });
+    };
+    s.tab.forEach((col, a) => {
+      if (!col.u.length) return;
+      add('t' + a, col.d.length + col.u.length - 1, 'f');
+      if (col.d.length) for (let b = 0; b < 7; b++) add('t' + a, col.d.length, 't' + b);
+    });
+    if (s.waste.length) {
+      add('w', s.waste.length - 1, 'f');
+      for (let b = 0; b < 7; b++) add('w', s.waste.length - 1, 't' + b);
+    }
+    if (moves.length) {
+      const m = rng.pick(moves);
+      moveK(s, m.p, m.i, m.to);
+      idle = 0;
+    } else if (++idle > (s.stock.length + s.waste.length) / r.draw + 3 || !draw(s, r)) return false;
+  }
+}
+
+/** A deal the greedy player wins under the real rules, so it is certainly winnable. */
+function winnableK(rng: Rng, r: KRules): KState {
+  // Each deal has at least a 1.2% chance (Master: draw 3, 3 passes), so 3000 tries all failing is a ~1e-16 event.
   let s = dealK(deck(rng));
-  for (let t = 1; t < tries && !greedyK(s, r); t++) s = dealK(deck(rng));
+  for (let t = 1; t < 3000 && !greedyK(s, r); t++) s = dealK(deck(rng));
   return s;
 }
+
+/** Easy to Master: fewer passes, then three cards at a time, and deals that forgive less and less. */
+export const K_LEVELS: readonly (KRules & { band: Band })[] = [
+  { draw: 1, redeals: -1, band: [0.7, 1] },
+  { draw: 1, redeals: 2, band: [0.45, 0.7] },
+  { draw: 1, redeals: 1, band: [0.25, 0.45] },
+  { draw: 3, redeals: -1, band: [0.1, 0.25] },
+  { draw: 3, redeals: 2, band: [0, 0.1] },
+];
+
+/** A winnable deal that a careless player wins about as often as `band` says. */
+export const genK = (rng: Rng, r: KRules, band: Band): KState =>
+  dealInBand(
+    () => winnableK(rng, r),
+    (s) => winRate(() => carelessK(s, r, rng), 40, band),
+    band,
+    16,
+  );

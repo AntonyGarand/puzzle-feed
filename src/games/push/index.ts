@@ -2,7 +2,8 @@ import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { board, dpad, h, restartBtn, s, shake, undoBtn } from '../../ui/dom';
 import { anim, keyDir, type Dir } from '../../kits/move/kit';
-import { deadCrates, planPush, type PushPlan } from './hint';
+import type { PushPlan } from '../../kits/push/plan';
+import { deadCrates, planPush } from './hint';
 import { generateRoom, liveCells, stepper, stuckCrates } from '../../kits/move/pushgen';
 import './style.css';
 
@@ -14,6 +15,7 @@ export const push: PuzzleDef = {
     return L('Push', 'Pousser');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Push every crate onto a target. You can only push.', 'Poussez les caisses sur les cibles. Impossible de tirer.');
   },
@@ -49,7 +51,7 @@ export const push: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [25, 50, 90, 140, 220]),
+  par: (d) => byLevel(d, [25, 50, 90, 150, 240]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const [w, hh] = byLevel<[number, number]>(d, [
@@ -59,9 +61,14 @@ export const push: PuzzleDef = {
       [8, 7],
       [8, 8],
     ]);
-    const nBoxes = byLevel(d, [1, 2, 3, 3, 4]);
-    const minPush = byLevel(d, [5, 9, 12, 14, 16]);
-    const room = generateRoom(rng, w, hh, nBoxes, minPush, 20000, nBoxes >= 3 ? 150 : 300);
+    const [lo, hi] = byLevel<[number, number]>(d, [
+      [5, 7],
+      [9, 12],
+      [13, 16],
+      [18, 21],
+      [22, 26],
+    ]);
+    const room = generateRoom(rng, { w, h: hh, boxes: byLevel(d, [1, 2, 3, 3, 4]), lo, hi, budget: 45000 });
     const { floor, targets } = room;
     const nb = stepper(w, hh);
     const tset = new Set(targets);
@@ -249,7 +256,7 @@ export const push: PuzzleDef = {
     let memo: { key: string; plan: PushPlan } | null = null;
     const solveHere = () => {
       const key = `${boxes.join(',')}|${player}`;
-      if (memo?.key !== key) memo = { key, plan: planPush(w, hh, floor, targets, boxes, player, 30000, live) };
+      if (memo?.key !== key) memo = { key, plan: planPush(w, hh, floor, targets, boxes, player, 40000) };
       return memo.plan;
     };
     const stuckHint = (text: string, at: number[]): Hint => ({

@@ -1,4 +1,5 @@
 import { Rng } from '../../core/rng';
+import { calm } from '../../ui/dom';
 
 /** Directions: 0 up, 1 right, 2 down, 3 left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -64,7 +65,7 @@ export function onSwipe(el: HTMLElement, cb: (d: Dir) => void, onTap?: (e: Point
 export function anim(el: Element, frames: Keyframe[], ms = 160) {
   const target = el as HTMLElement;
   // happy-dom (tests) has no Web Animations API.
-  if (typeof target.animate === 'function') {
+  if (typeof target.animate === 'function' && !calm()) {
     try {
       target.animate(frames, { duration: ms, easing: 'ease-out' });
     } catch {

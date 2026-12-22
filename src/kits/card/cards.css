@@ -3,7 +3,7 @@
   --cg: 4px;
   --tw: min(100vw - 32px, 528px);
   --cw: min(var(--cwmax, 66px), (var(--tw) - (var(--n) - 1) * var(--cg)) / var(--n), (var(--board) + 110px) / var(--hcw));
-  --ch: calc(var(--cw) * 1.4);
+  --ch: calc(var(--cw) * var(--ca, 1.4)); /* --ca: card height / width */
   --pc-red: var(--paper-red);
   position: relative;
   width: calc(var(--n) * var(--cw) + (var(--n) - 1) * var(--cg) + 2px);

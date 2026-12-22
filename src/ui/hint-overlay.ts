@@ -42,8 +42,18 @@ export function drawHint(layer: SVGSVGElement, stage: Element, hint: Hint | null
   const to = at
     .map((el) => centre(el, origin))
     .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
-  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  let d = Math.hypot(to.x - from.x, to.y - from.y);
   if (d < 12) return;
+  // A single clue is usually a number: leave from its edge, not across what the hint asks to read.
+  if (why.length === 1) {
+    const r = why[0].getBoundingClientRect();
+    const out = Math.min(r.width / 2 / (Math.abs(to.x - from.x) || 1e-6), r.height / 2 / (Math.abs(to.y - from.y) || 1e-6)) + 4 / d;
+    // Too close to fit an arrow beside the number: the two rings already say it.
+    if ((1 - out) * d < 24) return;
+    from.x += (to.x - from.x) * out;
+    from.y += (to.y - from.y) * out;
+    d = Math.hypot(to.x - from.x, to.y - from.y);
+  }
   // Stop short of the target's centre so the head sits on the ring, not under the finger.
   const k = Math.max(0, (d - 10) / d);
   const end = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };

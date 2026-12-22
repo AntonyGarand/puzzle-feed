@@ -1,6 +1,6 @@
 import { wordLocale, type Locale } from '../../core/i18n';
 import type { Rng } from '../../core/rng';
-import { commonSet } from './lexicon';
+import { commonSet, isPresentable } from './lexicon';
 
 interface Node {
   k: Map<string, Node>;
@@ -13,7 +13,7 @@ function root(): Node {
   const trie: Node = { k: new Map() };
   tries[wordLocale()] = trie;
   for (const w of commonSet()) {
-    if (w.length < 3) continue;
+    if (w.length < 3 || !isPresentable(w)) continue; // a grim word still scores, as a bonus
     let n = trie;
     for (const ch of w) {
       let nx = n.k.get(ch);
@@ -45,7 +45,7 @@ export const adjacent = (n: number, a: number, b: number) =>
 /** Points for a word: longer words are worth more. */
 export const points = (len: number) => (len <= 3 ? 1 : len === 4 ? 2 : len === 5 ? 3 : len === 6 ? 5 : len === 7 ? 7 : 10);
 
-/** All common words (≥ minLen) traceable in the grid. */
+/** All common, presentable words (≥ minLen) traceable in the grid. */
 function solve(letters: string[], n: number, minLen: number): Set<string> {
   const found = new Set<string>();
   const used = new Array<boolean>(letters.length).fill(false);
@@ -62,12 +62,21 @@ function solve(letters: string[], n: number, minLen: number): Set<string> {
   return found;
 }
 
-/** A path of cell indices spelling `word` (on a grid `n` columns wide, through `free` cells only), or null. */
-export function findPath(letters: string[], n: number, word: string, free: (i: number) => boolean = () => true): number[] | null {
+/**
+ * A path of cell indices spelling `word` (on a grid `n` columns wide, through `free` cells only), or null.
+ * With `from`, the path goes on from those cells.
+ */
+export function findPath(
+  letters: string[],
+  n: number,
+  word: string,
+  free: (i: number) => boolean = () => true,
+  from: readonly number[] = [],
+): number[] | null {
   const path: number[] = [];
   const rows = Math.ceil(letters.length / n);
   const go = (i: number, k: number): boolean => {
-    if (letters[i] !== word[k] || path.includes(i) || !free(i)) return false;
+    if (letters[i] !== word[k] || path.includes(i) || !free(i) || (k < from.length && from[k] !== i)) return false;
     path.push(i);
     if (k === word.length - 1) return true;
     for (const j of neighbours(n, i, rows)) if (go(j, k + 1)) return true;

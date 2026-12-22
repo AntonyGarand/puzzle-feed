@@ -47,8 +47,8 @@
 }
 [data-puzzle='tetrominoes'] .tt-icon {
   flex: none;
-  width: calc(var(--board) / var(--cols) * 0.84);
-  height: calc(var(--board) / var(--cols) * 0.84);
+  width: calc(var(--board) / var(--cols) * 0.9);
+  height: calc(var(--board) / var(--cols) * 0.9);
   fill: var(--ink);
   pointer-events: none;
 }

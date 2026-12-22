@@ -3,7 +3,7 @@ import { drawHint } from './hint-overlay';
 import { Rng } from '../core/rng';
 import { openSheet } from './sheet';
 import type { Hint, PuzzleDef, PuzzleInstance } from '../core/types';
-import { btn, h, s as svg } from './dom';
+import { btn, calm, h, s as svg } from './dom';
 
 const SEEN_KEY = 'puzzle-feed:help-seen';
 
@@ -42,7 +42,7 @@ function walkthrough(def: PuzzleDef) {
   let step = 0;
   let hint: Hint | null = null;
   let timer = 0;
-  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let playing = !calm();
   let ended = false;
 
   const build = () => {
@@ -180,7 +180,7 @@ function walkthrough(def: PuzzleDef) {
   };
 }
 
-/** Show the how-to-play guide: goal, steps, the animated walkthrough and tips. */
+/** Show the how-to-play guide: goal, the animated walkthrough, steps and tips. */
 function openHelp(def: PuzzleDef, onClose?: () => void) {
   markSeen(def.id);
   const help = def.help?.();
@@ -192,6 +192,7 @@ function openHelp(def: PuzzleDef, onClose?: () => void) {
     className: 'help',
     body: [
       h('p', { class: 'help-goal' }, help?.goal ?? def.rules),
+      guide?.el ?? null,
       help?.steps.length
         ? h(
             'section',
@@ -200,7 +201,6 @@ function openHelp(def: PuzzleDef, onClose?: () => void) {
             h('ol', { class: 'help-steps' }, ...help.steps.map((s) => h('li', null, s))),
           )
         : null,
-      guide?.el ?? null,
       help?.tips?.length
         ? h(
             'section',

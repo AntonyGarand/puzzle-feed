@@ -5,12 +5,14 @@ import { L, localeTag, P } from './core/i18n';
 import '@fontsource-variable/space-grotesk';
 import './styles/index.css';
 import { Feed } from './app/feed';
+import { RotateCard } from './app/rotate';
 import { dayStreak, getProfile, onChange } from './core/store';
 import { LEVELS, type Difficulty } from './core/types';
 import { cogIcon, h, s } from './ui/dom';
 import { LabView } from './pages/lab';
 import { renderDaily } from './pages/daily';
 import { dailyDate, getDaily } from './core/daily';
+import { watchErrors } from './core/errors';
 import { renderLabs } from './pages/labs';
 import { renderPacks } from './pages/packs';
 import { nextInTier, PACK_SIZE, tierUnlocked } from './core/packs';
@@ -19,6 +21,7 @@ import { renderStats } from './pages/stats';
 import { renderRush } from './pages/rush';
 import { RushView } from './pages/rush-play';
 import { parseRush } from './core/rush';
+import { dropOldSaves } from './core/saves';
 import { resolveCode } from './core/share';
 import { PUZZLES } from './games';
 import { setupUpdates } from './app/update';
@@ -27,6 +30,10 @@ import { navigate, onNavigate, upgradeHashRoute } from './app/nav';
 import { isReload, sessionGet, sessionSet } from './core/session';
 import { checkGoals } from './core/goals';
 import { toast } from './ui/toast';
+
+watchErrors((e) => telemetry.track('app.error', { ...e }));
+// Before the feed looks for a card to resume.
+dropOldSaves(PUZZLES);
 
 const app = document.getElementById('app')!;
 telemetry.track('app.open', {
@@ -58,7 +65,10 @@ const tabs = {
 };
 
 document.documentElement.lang = localeTag();
-const streak = h('span', { class: 'streak', title: L('Day streak', 'Jours consécutifs') });
+const streak = h('span', {
+  class: 'streak',
+  title: L('Day streak (one missed day a week is forgiven)', 'Jours consécutifs (une journée manquée par semaine est pardonnée)'),
+});
 const practice = h('a', { class: 'practice', href: '/', title: L('Back to the mixed feed', 'Retour au fil mélangé'), hidden: true });
 const header = h(
   'header',
@@ -71,7 +81,9 @@ const feed = new Feed(PUZZLES);
 const lab = new LabView();
 const rush = new RushView(PUZZLES);
 const page = h('div', { class: 'page-wrap' });
-app.append(header, feed.el, lab.el, rush.el, page);
+const rotate = new RotateCard(() => applyShown());
+// Replaces the static header and card outline of index.html.
+app.replaceChildren(header, feed.el, lab.el, rush.el, page, rotate.el);
 
 function applyTheme() {
   const t = getProfile().theme;
@@ -100,6 +112,25 @@ type View = 'feed' | 'daily' | 'labs' | 'lab' | 'stats' | 'settings' | 'packs' |
 let labOpen: string | null = null;
 /** The Rush run on screen (`<mode>-<minutes>`): navigating away drops it. */
 let rushOpen: string | null = null;
+
+let current: View = 'feed';
+
+/** The day on the Daily page when it was drawn. */
+let dailyShown = '';
+// The app stayed open overnight: show the new day's lists, not yesterday's over them.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && current === 'daily' && dailyShown !== dailyDate()) route();
+});
+
+/** Tell the three game views which one is played; none is (clocks stop) under the "rotate your phone" card. */
+function applyShown() {
+  const covered = page.hidden && rotate.wanted;
+  rotate.el.hidden = !covered;
+  for (const v of [feed.el, lab.el, rush.el]) v.inert = covered;
+  feed.setShown(current === 'feed' && !covered);
+  lab.setShown(current === 'lab' && !covered);
+  rush.setShown(current === 'rushPlay' && !covered);
+}
 
 const safeDecode = (str: string) => {
   try {
@@ -181,14 +212,16 @@ function route() {
   const activeTab = daily ? 'daily' : view === 'lab' || view === 'packs' || view === 'rush' || view === 'rushPlay' ? 'labs' : view;
   for (const [k, a] of Object.entries(tabs)) a.classList.toggle('on', k === activeTab && !(k === 'feed' && only));
 
+  current = view;
   feed.el.hidden = view !== 'feed';
   lab.el.hidden = view !== 'lab';
   rush.el.hidden = view !== 'rushPlay';
   page.hidden = view === 'feed' || view === 'lab' || view === 'rushPlay';
-  feed.setShown(view === 'feed');
-  lab.setShown(view === 'lab');
-  rush.setShown(view === 'rushPlay');
-  if (view === 'daily') renderDaily(page, PUZZLES, dailyLevel);
+  applyShown();
+  if (view === 'daily') {
+    dailyShown = dailyDate();
+    renderDaily(page, PUZZLES, dailyLevel);
+  }
   if (view === 'labs') renderLabs(page, PUZZLES, codeError);
   if (view === 'packs') renderPacks(page, PUZZLES, packDef);
   if (view === 'rush') renderRush(page);
@@ -213,9 +246,10 @@ function openDaily(level: Difficulty, index: number): boolean {
   if (labOpen !== key) {
     lab.openDaily(def, entry, { date, level, index }, list.length, () => {
       // Next: the following unsolved puzzle of the list (wrapping around), or back to the list.
-      const n = list.length;
+      const now = getDaily(date, level, PUZZLES);
+      const n = now.length;
       const next = Array.from({ length: n - 1 }, (_, k) => (index + 1 + k) % n).find(
-        (i) => list[i].o !== 'solved' && PUZZLES.some((p) => p.id === list[i].id),
+        (i) => now[i].o !== 'solved' && PUZZLES.some((p) => p.id === now[i].id),
       );
       navigate(next == null ? `/daily/${level}` : `/daily/${level}/${next + 1}`);
     });
@@ -243,9 +277,17 @@ function openPack(id: string, level: Difficulty, index: number): boolean {
   return true;
 }
 
-onChange((kind) => {
+onChange((kind, id, pick) => {
   if (kind === 'profile') applyTheme();
   if (kind === 'record') announceGoals();
+  // A level picked by hand (without a game: the starting level) is the clearest sign that Auto was wrong.
+  if (pick)
+    telemetry.track('level.pick', {
+      'puzzle.id': id,
+      'level.from': pick.from,
+      'level.to': pick.to === 'auto' ? undefined : pick.to,
+      'level.auto': pick.to === 'auto',
+    });
   updateStreak();
 });
 

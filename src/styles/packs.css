@@ -1,5 +1,7 @@
 /* Packs: set puzzles per game in five tiers, with stars. */
 .packs-link {
+  gap: 0.35em;
+  margin-top: 10px;
   margin-bottom: 14px;
   text-decoration: none;
 }

@@ -24,10 +24,12 @@
     "test": "vitest run --dir test --exclude \"**/hints*.test.ts\" && vitest run --dir test hints",
     "test:coverage": "vitest run --dir test --coverage --exclude \"**/hints*.test.ts\"",
     "test:watch": "vitest",
+    "golden": "vitest run --dir test golden -u",
     "check": "npm run fmt:check && npm run lint && npm run typecheck && npm run knip && npm run test",
     "dict": "node src/kits/word/build-dict.mjs",
     "e2e:audit": "node scripts/audit.mjs",
     "e2e:a11y": "node scripts/a11y.mjs",
+    "e2e:fit": "node scripts/fit.mjs",
     "e2e:shots": "node scripts/shots.mjs",
     "fix": "oxfmt && oxlint --type-aware --fix"
   },

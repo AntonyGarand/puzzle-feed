@@ -3,8 +3,9 @@ import { L } from '../../core/i18n';
 import { byLevel, type PuzzleDef } from '../../core/types';
 import { h, s } from '../../ui/dom';
 import { entryGame, entryHelpSteps } from '../../kits/sudoku/entry';
-import { and, entryPlace, entryVals, isAre, lineHUnits, makeCheck, makeHint, type HintOpts } from '../../kits/sudoku/hint';
-import { isUnique, lineUnits, revealUntilUnique, solve, type Problem } from '../../kits/sudoku/solver';
+import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type HintOpts } from '../../kits/sudoku/hint';
+import { and, isAre } from '../../kits/sudoku/words';
+import { genUnequal } from './gen';
 
 export const unequal: PuzzleDef = {
   id: 'unequal',
@@ -13,6 +14,7 @@ export const unequal: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Each number once per row and column; obey the signs.', 'Chiffres uniques par rangée et colonne; suivez les signes.');
   },
@@ -43,48 +45,10 @@ export const unequal: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [35, 70, 110, 200, 330]),
+  par: (d) => byLevel(d, [35, 75, 120, 230, 420]),
   create(ctx) {
     const { rng, difficulty: d } = ctx;
-    const n = byLevel(d, [4, 5, 5, 6, 7]);
-    const keepFrac = byLevel(d, [0.4, 0.3, 0.15, 0.1, 0]); // share of all possible signs kept at least
-    const extraGivens = byLevel(d, [1, 1, 0, 0, 0]);
-    const units = lineUnits(n);
-    const sol = new Array(n * n).fill(0);
-    solve({ size: n * n, maxDigit: n, units }, sol, 1, 100000, rng);
-
-    const pairs: [number, number][] = [];
-    for (let i = 0; i < n * n; i++) {
-      for (const j of [i % n < n - 1 ? i + 1 : -1, i + n < n * n ? i + n : -1]) {
-        if (j >= 0) pairs.push(sol[i] < sol[j] ? [i, j] : [j, i]);
-      }
-    }
-    const on = pairs.map(() => true);
-    const prob = (): Problem => ({ size: n * n, maxDigit: n, units, lt: pairs.filter((_, k) => on[k]) });
-    const puzzle = new Array(n * n).fill(0);
-    revealUntilUnique(prob(), puzzle, sol, 20000, rng);
-
-    // Strip clues (signs and any givens) while the solution stays unique.
-    const minSigns = Math.round(pairs.length * keepFrac);
-    type Item = { sign: number } | { cell: number };
-    const items: Item[] = rng.shuffle([...pairs.map((_, k) => ({ sign: k })), ...puzzle.flatMap((v, i) => (v ? [{ cell: i }] : []))]);
-    let signs = pairs.length;
-    for (const it of items) {
-      if ('sign' in it) {
-        if (signs <= minSigns) continue;
-        on[it.sign] = false;
-        if (isUnique(prob(), puzzle, 20000)) signs--;
-        else on[it.sign] = true;
-      } else {
-        const v = puzzle[it.cell];
-        puzzle[it.cell] = 0;
-        if (!isUnique(prob(), puzzle, 20000)) puzzle[it.cell] = v;
-      }
-    }
-    for (let k = 0; k < extraGivens; k++) {
-      const c = rng.pick([...puzzle.keys()].filter((i) => !puzzle[i]));
-      puzzle[c] = sol[c];
-    }
+    const { n, sol, puzzle, pairs, on, problem } = genUnequal(d, rng);
 
     const signsAt: [string, string, string, number][][] = Array.from({ length: n * n }, () => []);
     pairs.forEach(([a, b], k) => {
@@ -97,7 +61,6 @@ export const unequal: PuzzleDef = {
       const pts = across ? (pSmaller ? '66,14 30,50 66,86' : '34,14 70,50 34,86') : pSmaller ? '14,66 50,30 86,66' : '14,34 50,70 86,34';
       signsAt[p].push([across ? 'r' : 'd', pts, across ? (pSmaller ? '<' : '>') : pSmaller ? '^' : 'v', k]);
     });
-    const problem = prob();
     const lt = problem.lt ?? [];
     const cells: Element[] = [];
     const signEls: Element[] = [];
@@ -136,9 +99,10 @@ export const unequal: PuzzleDef = {
       sol,
       cells,
       units: lineHUnits(n),
+      lt,
+      signs: signEls.filter((_, k) => on[k]),
       vals: entryVals(inst),
       place: entryPlace(inst, cells),
-      scope: ['its row, column and signs', 'sa rangée, sa colonne et les signes'],
       post: {
         // The signs bound the cell; its row and column rule out the rest.
         signs(k) {

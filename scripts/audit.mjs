@@ -128,7 +128,9 @@ for (const lv of [2, 5]) {
       });
       const q = new Array(n).fill(null);
       q[lr] = lc;
-      const safe = (r, c) => q.every((cc, rr) => cc == null || rr === r || (cc !== c && Math.abs(cc - c) !== Math.abs(rr - r)));
+      const safe = (r, c) =>
+        !els[r * n + c].classList.contains('off') &&
+        q.every((cc, rr) => cc == null || rr === r || (cc !== c && Math.abs(cc - c) !== Math.abs(rr - r)));
       const rec = (r) => {
         if (r === n) return true;
         if (r === lr) return rec(r + 1);

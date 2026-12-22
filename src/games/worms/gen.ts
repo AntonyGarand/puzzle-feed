@@ -285,7 +285,7 @@ export function generateWorms(rng: Rng, spec: WormSpec): WormRoom {
   const work = { left: spec.work };
   let best: WormRoom | null = null;
   let bestScore = -1;
-  for (let attempt = 0; attempt < 150 || !best; attempt++) {
+  for (let attempt = 0; attempt < 400 || !best; attempt++) {
     const late = work.left <= 0;
     if (best && late) break;
     const floor = new Array<boolean>(w * h).fill(true);

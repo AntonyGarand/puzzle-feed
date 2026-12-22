@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
+import { LEVELS } from '../src/core/types';
 import { generate as generateEcho, search as echoSearch, track as echoTrack, walk as echoWalk, type GenOpts } from '../src/games/echo/gen';
 import { genArrows, rounds } from '../src/games/arrows/gen';
 import { genBridges } from '../src/games/bridges/gen';
@@ -7,6 +9,7 @@ import { genPearls, isSolved } from '../src/games/pearls/gen';
 import { genMines, solvableByLogic } from '../src/games/mines/gen';
 import { drawPiece, PIECES } from '../src/games/blocks/pieces';
 import { applyMove, genTether, legalMoves, solveTether } from '../src/games/tether/gen';
+import { mountGame } from './support/mount';
 
 describe('bridges', () => {
   it('spreads islands to all four edges of the grid', () => {
@@ -113,5 +116,12 @@ describe('arrows', () => {
         expect(new Set(cells).size).toBe(cells.length);
         expect(n * n - cells.length).toBeLessThanOrEqual(2);
       }
+  });
+
+  it('never has more than 14 lanes: they stay wide enough to tap on a phone', () => {
+    for (const d of LEVELS) {
+      const size = mountGame('arrows', d, 3).root.querySelector('.ar-svg')!.getAttribute('viewBox')!.split(' ');
+      expect(Number(size[2])).toBeLessThanOrEqual(14);
+    }
   });
 });

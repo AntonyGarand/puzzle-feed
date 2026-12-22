@@ -148,6 +148,76 @@
   }
 }
 
+/* ---------- first paint (the static outline in index.html) ---------- */
+.boot-page .boot .card {
+  visibility: hidden;
+}
+.boot-title,
+.boot-meta,
+.boot-board,
+.boot-tab::before {
+  border: var(--bw) solid color-mix(in srgb, var(--ink) 25%, transparent);
+  border-radius: var(--r);
+  background: var(--cell-alt);
+}
+.boot-title {
+  width: 118px;
+  height: 36px;
+}
+.boot-meta {
+  width: 150px;
+  height: 32px;
+  border-radius: 999px;
+}
+.boot-board {
+  width: min(100%, 380px, calc(100dvh - 260px));
+  aspect-ratio: 1;
+}
+.boot-tab {
+  justify-content: center;
+}
+.boot-tab::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+}
+
+/* ---------- rotate your phone (app/rotate.ts) ---------- */
+.rotate {
+  position: fixed;
+  inset: var(--head) 0 var(--tabs);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-y: auto;
+  background: var(--bg);
+  text-align: center;
+}
+.rotate strong {
+  font-size: 20px;
+}
+.rotate p {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+.rotate-icon {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rotate-icon rect {
+  fill: var(--hi);
+}
+
 /* ---------- feed ---------- */
 .feed {
   height: calc(100dvh - var(--head) - var(--tabs));
@@ -170,6 +240,23 @@
   margin: 0 auto;
   padding: 12px 14px 6px;
 }
+/* The game's one-line rule, until its first solve. */
+.card-rule {
+  margin: -3px 0 -2px 2px;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* "XP" + the experience hexagon, beside the difficulty. */
+.xp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.xp-tag .lvl-hex {
+  margin: 0;
+}
 .card-head {
   display: flex;
   justify-content: space-between;
@@ -184,8 +271,15 @@
   min-width: 0;
 }
 .level-label {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  /* One line: with hearts and a clock beside it, the experience tag wraps out of sight. */
+  flex-wrap: wrap;
+  gap: 0 8px;
+  height: 20px;
+  overflow: hidden;
+  line-height: 20px;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
@@ -264,7 +358,7 @@
   background: var(--cell);
 }
 /* Zen mode (Settings): no clock, counters, hearts, streak or XP badge around the puzzle. */
-:root[data-zen] :is(.card-head .timer, .card-head .mistakes, .card-head .lives, .card-head .lvl-hex, .top .streak) {
+:root[data-zen] :is(.card-head .timer, .card-head .mistakes, .card-head .lives, .card-head .xp-tag, .top .streak) {
   display: none;
 }
 .select {
@@ -307,4 +401,30 @@
 }
 .stage {
   position: relative;
+}
+/* Short phones (browser bars showing): the board needs the space more than the gaps do. */
+@media (max-height: 700px) {
+  .card {
+    gap: 7px;
+    padding-top: 8px;
+  }
+  .puzzle {
+    gap: 12px;
+  }
+}
+@media (max-height: 600px) {
+  .card {
+    gap: 5px;
+    padding: 6px 14px 3px;
+  }
+  .card-head .title {
+    gap: 4px;
+  }
+  .card-head h2 {
+    font-size: 17px;
+    padding: 3px 10px 4px;
+  }
+  .puzzle {
+    gap: 9px;
+  }
 }

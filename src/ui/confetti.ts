@@ -1,6 +1,8 @@
+import { calm } from './dom';
+
 /** A short burst of neo-brutalist confetti (bordered palette squares) from a point on screen. */
 export function confetti(originX = window.innerWidth / 2, originY = window.innerHeight / 3, count = 70) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (calm()) return;
   const layer = document.createElement('div');
   layer.className = 'confetti';
   document.body.append(layer);

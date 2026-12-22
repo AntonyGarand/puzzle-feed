@@ -12,6 +12,7 @@ export const dominoes: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: { 3: 2, 4: 2 },
   get rules() {
     return L('Split the grid into dominoes, each pair exactly once.', 'Découpez la grille en dominos, chaque paire une seule fois.');
   },
@@ -57,7 +58,7 @@ export const dominoes: PuzzleDef = {
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [3, 4, 4, 5, 6]);
-    const p = genDominosa(n, 3, d === 3 || d === 5, rng);
+    const p = genDominosa(n, byLevel(d, [3, 3, 4, 6, 3]), byLevel(d, [1, 1, 2, 5, 99]), rng);
     const { cols, rows, val } = p;
     const N = cols * rows;
     const set = fullSet(n);

@@ -3,7 +3,10 @@ import { L } from '../../core/i18n';
 import { byLevel, type PuzzleDef } from '../../core/types';
 import { addTally, board, h, setTally } from '../../ui/dom';
 import { latinEntry, latinEntrySteps } from '../../kits/latin/entry';
+import { deducer } from '../../kits/sudoku/deduce';
+import { easeTrials } from '../../kits/sudoku/graded';
 import { entryPlace, entryVals, lineHUnits, makeCheck, makeHint, type Broken, type HintOpts } from '../../kits/sudoku/hint';
+import { lineUnits } from '../../kits/sudoku/solver';
 import { latinConflicts, latinUnique, randomLatin, revealLatin, type Table } from '../../kits/latin/solver';
 
 /** Buildings seen from the start of `line` (taller ones hide shorter ones behind them). */
@@ -59,6 +62,7 @@ export const skyscrapers: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Heights once per line; edge clues count what you see.', 'Hauteurs uniques par ligne; les indices comptent les vues.');
   },
@@ -93,7 +97,7 @@ export const skyscrapers: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [45, 90, 170, 260, 420]),
+  par: (d) => byLevel(d, [45, 90, 170, 280, 450]),
   create(ctx) {
     const { rng, difficulty: d } = ctx;
     const n = byLevel(d, [4, 5, 6, 6, 7]);
@@ -112,8 +116,9 @@ export const skyscrapers: PuzzleDef = {
     const clue = clueLines.map((cells) => visible(cells.map((c) => sol[c])));
     const on = clue.map(() => true);
 
-    const tables = (): Table[] => {
-      const out: Table[] = [];
+    /** What the shown clues of each row and column allow; `ks` are those clues. */
+    const tables = () => {
+      const out: (Table & { lane: number; ks: number[] })[] = [];
       for (let lane = 0; lane < 2 * n; lane++) {
         // lanes: rows (left → right) then columns (top → bottom)
         const row = lane < n,
@@ -126,7 +131,7 @@ export const skyscrapers: PuzzleDef = {
         for (let q = 0; q < P.fwd.length; q++) if ((!on[a] || P.fwd[q] === clue[a]) && (!on[b] || P.back[q] === clue[b])) keep.push(q);
         const tuples = new Uint8Array(keep.length * n);
         keep.forEach((q, j) => tuples.set(P.flat.subarray(q * n, q * n + n), j * n));
-        out.push({ cells, tuples });
+        out.push({ cells, tuples, lane, ks: [a, b].filter((k) => on[k]) });
       }
       return out;
     };
@@ -147,6 +152,9 @@ export const skyscrapers: PuzzleDef = {
         if (!latinUnique(n, givens, tables(), budget)) givens[it.cell] = sol[it.cell];
       }
     }
+    // Put clues back until the board needs few enough trials.
+    const maxTrials = byLevel(d, [0, 0, 1, 2, 4]);
+    easeTrials(on, () => deducer({ n, units: lineUnits(n), tables: tables() }).grade(givens, maxTrials), d > 3, rng);
     for (let k = 0; k < extraGivens; k++) {
       const open = [...givens.keys()].filter((i) => !givens[i]);
       if (open.length <= 2) break;
@@ -261,9 +269,17 @@ export const skyscrapers: PuzzleDef = {
       sol,
       cells: cellEls,
       units: lineHUnits(n),
+      clues: tables().map(({ cells, tuples, lane, ks }) => ({
+        cells,
+        tuples,
+        els: ks.map((k) => clueEls[k]),
+        name:
+          lane < n
+            ? L(`the view along row ${lane + 1}`, `la vue sur la rangée ${lane + 1}`)
+            : L(`the view along column ${lane - n + 1}`, `la vue sur la colonne ${lane - n + 1}`),
+      })),
       vals: entryVals(inst),
       place: entryPlace(inst, cellEls),
-      scope: ['its row, column and edge clues', 'sa rangée, sa colonne et les indices du bord'],
       pre: {
         // A 1: the tallest building is right against the clue.
         one(k) {

@@ -124,19 +124,39 @@
   background: var(--accent);
 }
 
-/* Key pads: one row of square keys, centred, shrinking to fit. Long pads from ui.ts pad() wrap into
-   even rows of --pc keys instead. */
+/* Key pads: one row of --pc square keys, centred, shrinking to fit. Long pads from ui.ts pad() wrap into
+   even rows of --pc keys instead. A pad follows the board, but not below 44px keys while the stage has room
+   (--stage-w, see app/card/fit.ts): shrinking the board to fit a short screen must not squeeze the keys, nor
+   wrap them into a taller pad. */
 .pad {
   --ks: 56px;
+  --pad: max(var(--board), min(var(--stage-w, 0px), calc(var(--pc, 1) * 50px)));
   display: flex;
   justify-content: center;
   gap: 6px;
-  width: var(--board);
+  width: var(--pad);
   padding: 0 3px 3px 0;
 }
 .pad.rows {
   flex-wrap: wrap;
-  width: min(var(--board), calc(var(--pc) * (var(--ks) + 6px) - 3px));
+  width: min(var(--pad), calc(var(--pc) * (var(--ks) + 6px) - 3px));
+}
+.pad.rows > .key {
+  flex-basis: min(var(--ks), calc((100% - (var(--pc) - 1) * 6px) / var(--pc)));
+}
+@media (max-height: 700px) {
+  .pad {
+    --ks: 48px;
+  }
+}
+@media (max-height: 600px) {
+  .pad {
+    --ks: 44px;
+  }
+  /* The number keypad is three rows tall: smaller keys, or the grid's cells end up under 24px. */
+  .pad.npad {
+    --ks: 38px;
+  }
 }
 .pad > .key {
   flex: 0 1 var(--ks);
@@ -196,6 +216,10 @@
 .dpad .dx {
   grid-area: 1 / 3;
   font-size: 13px;
+}
+.dpad .dx .arrow-icon {
+  width: 24px;
+  height: 24px;
 }
 @media (max-height: 700px) {
   .dpad {

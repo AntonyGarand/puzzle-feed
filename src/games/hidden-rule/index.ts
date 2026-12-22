@@ -1,9 +1,26 @@
 import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, pad, PALETTE, s, shake } from '../../ui/dom';
-import { genHiddenRule, type Spec } from './gen';
+import { genHiddenRule, type Spec, type Topic } from './gen';
 import { shape } from '../../kits/shape/shapes';
 import './style.css';
+
+/** Wrong marks end the game at this many. */
+const LIVES = 2;
+
+const topicName = (t: Topic) => {
+  switch (t) {
+    case 'colour':
+      return L('the colours', 'les couleurs');
+    case 'kind':
+      return L('the kinds of shape', 'les sortes de formes');
+    case 'place':
+      return L('where the shapes are', 'la position des formes');
+    case 'count':
+      return L('how many shapes there are', 'le nombre de formes');
+  }
+};
+const joined = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${L('and', 'et')} ${xs[xs.length - 1]}`);
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -14,6 +31,7 @@ export const hiddenRule: PuzzleDef = {
   },
   category: 'logic',
   offByDefault: true,
+  genVersion: 2,
   get rules() {
     return L('Find the hidden rule, then sort each pattern ✓ or ✗.', 'Trouvez la règle cachée, puis classez chaque motif ✓ ou ✗.');
   },
@@ -40,8 +58,8 @@ export const hiddenRule: PuzzleDef = {
         'Chaque motif classé rejoint la bande du bas avec sa vraie marque : un indice de plus pour le suivant.',
       ),
       L(
-        'A wrong mark costs a life (♥). Sort them all to win; the rule is revealed at the end.',
-        'Une erreur coûte une vie (♥). Classez-les tous pour gagner; la règle est dévoilée à la fin.',
+        'A wrong mark costs a life (♥), and the second one ends the game. Sort them all to win; the rule is revealed at the end.',
+        'Une erreur coûte une vie (♥), et la deuxième met fin à la partie. Classez-les tous pour gagner; la règle est dévoilée à la fin.',
       ),
       L(
         'From Expert on, the rule joins two simpler ones (and, or, but not).',
@@ -64,9 +82,11 @@ export const hiddenRule: PuzzleDef = {
     const { root, rng, difficulty: d } = ctx;
     const g = genHiddenRule(rng, d);
     const { rule, tests } = g;
-    const maxLives = byLevel(d, [3, 3, 3, 2, 2]);
     const answers: boolean[] = [];
-    let lives = maxLives;
+    let lives = LIVES;
+    /** The first hint was taken: what to look at stays on screen. */
+    let nudged = false;
+    const topics = joined(rule.topics.map(topicName));
     let over = false;
 
     /** One specimen as an SVG 3×3 picture inside a shared tile. */
@@ -123,7 +143,7 @@ export const hiddenRule: PuzzleDef = {
 
     const render = () => {
       const i = answers.length;
-      ctx.lives(lives, maxLives);
+      ctx.lives(lives, LIVES);
       stage.replaceChildren(i < tests.length && !over ? spec(tests[i], 'hr-test') : spec(tests[Math.max(0, i - 1)], 'hr-test done'));
       hist.replaceChildren(
         ...tests.map((sp, k) => {
@@ -138,7 +158,7 @@ export const hiddenRule: PuzzleDef = {
         prompt.className = 'hr-prompt hr-rule';
         prompt.textContent = `${L('Rule: ', 'Règle : ')}${cap(rule.say())}.`;
       } else {
-        prompt.textContent = L('Does this one follow the rule?', 'Celui-ci respecte-t-il la règle?');
+        prompt.textContent = `${L('Does this one follow the rule?', 'Celui-ci respecte-t-il la règle?')}${nudged ? L(` Look at ${topics}.`, ` Regardez ${topics}.`) : ''}`;
       }
       ctx.status(`${i} / ${P(tests.length, ['pattern', 'patterns'], ['motif', 'motifs'])}`);
     };
@@ -163,7 +183,8 @@ export const hiddenRule: PuzzleDef = {
     };
 
     // Resume: replay the saved answers, stopping before anything that would end the game.
-    const sv = ctx.saved as { a?: unknown } | undefined;
+    const sv = ctx.saved as { a?: unknown; n?: unknown } | undefined;
+    nudged = sv?.n === true;
     if (Array.isArray(sv?.a)) {
       for (const x of sv.a) {
         if (typeof x !== 'boolean' || answers.length >= tests.length - 1) break;
@@ -176,6 +197,20 @@ export const hiddenRule: PuzzleDef = {
 
     const hint = (): Hint | null => {
       if (over) return null;
+      if (!nudged)
+        return {
+          text: L(
+            `Compare the ✓ row with the ✗ row, looking only at ${topics}. The rule is about nothing else${d > 3 ? ', and it has two parts' : ''}.`,
+            `Comparez la rangée ✓ et la rangée ✗ en ne regardant que ${topics}. La règle ne porte sur rien d’autre${d > 3 ? ', et elle a deux parties' : ''}.`,
+          ),
+          why: no.els,
+          at: yes.els,
+          action: L('Let me try', 'Je cherche'),
+          play: () => {
+            nudged = true;
+            render();
+          },
+        };
       const i = answers.length;
       const fits = rule.test(tests[i]);
       const mark = fits ? '✓' : '✗';
@@ -207,7 +242,7 @@ export const hiddenRule: PuzzleDef = {
     render();
     return {
       hint,
-      snapshot: () => ({ a: answers }),
+      snapshot: () => ({ a: answers, n: nudged }),
       onKey(e) {
         const k = e.key.toLowerCase();
         if (k === '1' || k === 'y' || k === 'o') {

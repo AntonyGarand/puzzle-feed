@@ -1,8 +1,9 @@
 [data-puzzle='seats'] {
   --accent: var(--p2);
-  --room: min(var(--board), 340px);
 }
 [data-puzzle='seats'] .st-wrap {
+  /* Here, not on the card: --board is only the fitted size inside the stage. */
+  --room: min(var(--board), 340px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -117,7 +118,8 @@
   display: grid;
   grid-template-columns: repeat(var(--tc), 1fr);
   gap: 6px;
-  width: var(--board);
+  /* The cards keep the full width when the room shrinks to fit: their wishes are text. */
+  width: max(var(--board), var(--stage-w, 0px));
 }
 [data-puzzle='seats'] .st-p {
   height: auto;
@@ -188,4 +190,25 @@
 }
 [data-puzzle='seats'] .st-trait {
   color: var(--accent-ink);
+}
+/* Short phones: tighter cards and a single line for the wish being read. */
+@media (max-height: 700px) {
+  [data-puzzle='seats'] .st-wrap {
+    gap: 5px;
+  }
+  [data-puzzle='seats'] .st-line {
+    width: 100%;
+    min-height: 1.3em;
+    font-size: 13px;
+  }
+  [data-puzzle='seats'] .st-tray {
+    gap: 4px;
+  }
+  [data-puzzle='seats'] .st-p {
+    min-height: 34px;
+    padding: 1px 2px;
+  }
+  [data-puzzle='seats'] .st-w {
+    padding: 0 1px;
+  }
 }

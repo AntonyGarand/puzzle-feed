@@ -19,6 +19,13 @@ const COLOURS = [
   { v: 'var(--p1)', en: 'orange', fr: 'orange' },
   { v: 'var(--p5)', en: 'purple', fr: 'mauve' },
 ];
+/** Hourglass: the Wait key (the word doesn't fit a square key in French). */
+const waitIcon = () =>
+  s(
+    'svg',
+    { viewBox: '0 0 24 24', class: 'arrow-icon', 'aria-hidden': 'true' },
+    s('path', { d: 'M6 3h12M6 21h12M8 3c0 5 8 13 8 18M16 3c0 5-8 13-8 18' }),
+  );
 const colName = (c: number) => L(COLOURS[c].en, COLOURS[c].fr);
 
 export const echo: PuzzleDef = {
@@ -27,7 +34,6 @@ export const echo: PuzzleDef = {
     return L('Echo', 'Écho');
   },
   category: 'moves',
-  offByDefault: true,
   get rules() {
     return L('Your echo replays your earlier run. Use it to open doors.', 'Votre écho rejoue votre boucle et vous ouvre les portes.');
   },
@@ -54,8 +60,8 @@ export const echo: PuzzleDef = {
         'La ligne pointillée montre où votre écho ira; un nombre indique combien de tours il attend à cet endroit.',
       ),
       L(
-        'Controls: swipe, tap a neighbouring square, or use the arrows, the arrow keys or WASD. Tap yourself or press Wait (Space) to wait; End run is Enter.',
-        'Commandes : balayez, touchez une case voisine, ou utilisez les flèches à l’écran, les touches fléchées ou WASD. Touchez-vous ou appuyez sur Attendre (Espace) pour attendre; Entrée termine la boucle.',
+        'Controls: swipe, tap a neighbouring square, or use the arrows, the arrow keys or WASD. Tap yourself or press the hourglass (Space) to wait; End run is Enter.',
+        'Commandes : balayez, touchez une case voisine, ou utilisez les flèches à l’écran, les touches fléchées ou WASD. Touchez-vous ou touchez le sablier (Espace) pour attendre; Entrée termine la boucle.',
       ),
       L(
         'Undo (Z) takes back a turn, even across the end of a run or a restart; Restart (R) starts over from the first run.',
@@ -532,7 +538,7 @@ export const echo: PuzzleDef = {
       };
     };
 
-    const keys = dpad(act, undefined, { label: L('Wait', 'Attendre'), onclick: () => act(4) });
+    const keys = dpad(act, undefined, { label: waitIcon(), aria: L('Wait', 'Attendre'), onclick: () => act(4) });
     ctx.controls(endBtn, undoBtn(undo), restartBtn(reset));
     root.append(bar, grid, keys);
     render();

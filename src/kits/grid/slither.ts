@@ -73,8 +73,11 @@ export function isSingleLoop(g: Geo, on: (e: number) => boolean): boolean {
   return len === total;
 }
 
-/** Counts loops matching the clues, up to `limit` (`limit` when the node budget runs out). */
-function count(g: Geo, clue: number[], limit: number, budget: number) {
+/**
+ * Counts loops matching the clues, up to `limit` (`limit` when the node budget runs out). `not`: only loops that use
+ * another number of sides than `k` around cell `c`.
+ */
+function count(g: Geo, clue: number[], limit: number, budget: number, not: { c: number; k: number } | null = null) {
   const { E, ea, eb, ve, ce, ec } = g;
   const V = ve.length;
   const cells = clue.map((k, i) => (k >= 0 ? i : -1)).filter((i) => i >= 0);
@@ -96,11 +99,18 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
     q.length = 0;
   };
   let st = new Int8Array(E);
+  /** Lines drawn so far, and those drawn since the loop rules were last checked. */
+  let total = 0;
+  const fresh: number[] = [];
   const set = (e: number, v: number) => {
     st[e] = v;
+    if (v === 1) {
+      total++;
+      fresh.push(e);
+    }
     push(ea[e]);
     push(eb[e]);
-    for (const c of ec[e]) if (clue[c] >= 0) push(V + c);
+    for (const c of ec[e]) if (clue[c] >= 0 || c === not?.c) push(V + c);
   };
 
   const runQueue = (): boolean => {
@@ -131,6 +141,13 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
           if (st[f] === 1) on++;
           else if (st[f] === -1) nu++;
         }
+        if (c === not?.c) {
+          // Its last open side goes the way that keeps the count off `not.k`.
+          if (!nu && on === not.k) return false;
+          if (nu !== 1 || (on !== not.k && on + 1 !== not.k)) continue;
+          for (const f of ce[c]) if (st[f] === -1) set(f, on === not.k ? 1 : 0);
+          continue;
+        }
         if (on > k || on + nu < k) return false;
         if (nu && (on === k || on + nu === k)) {
           const v = on === k ? 0 : 1;
@@ -141,57 +158,53 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
     return true;
   };
 
-  /** The chain of on edges through `e0`: its two end vertices, its edges, and whether it is closed. */
-  const chain = (e0: number, seen: Uint8Array) => {
-    let n = 1;
-    seen[e0] = 1;
-    const run = (start: number): number => {
-      let v = start;
-      let prev = e0;
-      for (;;) {
-        let next = -1;
-        for (const f of ve[v])
-          if (f !== prev && st[f] === 1) {
-            next = f;
-            break;
-          }
-        if (next < 0) return v;
-        if (next === e0) return -1;
-        seen[next] = 1;
-        n++;
-        prev = next;
-        v = other(next, v);
-      }
-    };
-    const b = run(eb[e0]);
-    if (b < 0) return { a: -1, b: -1, n, closed: true };
-    return { a: run(ea[e0]), b, n, closed: false };
+  // Edges already walked by this round of loopRules carry the current stamp.
+  const seen = new Uint32Array(E);
+  let stamp = 0;
+  /** The free end reached from vertex `v` by following the chain away from its edge `e0`; -1 when it comes back round. */
+  const follow = (e0: number, from: number): number => {
+    for (let prev = e0, v = from; ;) {
+      let next = -1;
+      for (const f of ve[v])
+        if (f !== prev && st[f] === 1) {
+          next = f;
+          break;
+        }
+      if (next < 0) return v;
+      if (next === e0) return -1;
+      seen[next] = stamp;
+      len++;
+      prev = next;
+      v = other(next, v);
+    }
   };
+  let len = 0;
 
-  /** Loop rules: no closed sub-loop, and never close a chain while other lines exist. */
+  /** Loop rules for the chains that just grew: no closed sub-loop, and never close a chain while other lines exist. */
   const loopRules = (): boolean | 'changed' | 'closed' => {
-    let total = 0;
-    for (let e = 0; e < E; e++) if (st[e] === 1) total++;
-    if (!total) return true;
-    const seen = new Uint8Array(E);
+    if (!fresh.length) return true;
+    stamp++;
     let changed = false;
-    for (let e = 0; e < E; e++) {
-      if (st[e] !== 1 || seen[e]) continue;
-      const ch = chain(e, seen);
-      if (ch.closed) {
+    for (const e of fresh.splice(0)) {
+      if (seen[e] === stamp) continue;
+      seen[e] = stamp;
+      len = 1;
+      const b = follow(e, eb[e]);
+      if (b < 0) {
         // A closed loop must be the whole answer.
-        if (ch.n !== total) return false;
-        for (let f = 0; f < E; f++) if (st[f] === -1) st[f] = 0;
+        if (len !== total) return false;
         for (const c of cells) {
           let on = 0;
           for (const f of ce[c]) if (st[f] === 1) on++;
           if (on !== clue[c]) return false;
         }
+        if (not && ce[not.c].filter((f) => st[f] === 1).length === not.k) return false;
         return 'closed';
       }
-      if (ch.n === total) break;
-      for (const f of ve[ch.a])
-        if (st[f] === -1 && other(f, ch.a) === ch.b) {
+      const a = follow(e, ea[e]);
+      if (len === total) break;
+      for (const f of ve[a])
+        if (st[f] === -1 && other(f, a) === b) {
           set(f, 0);
           changed = true;
         }
@@ -201,28 +214,27 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
 
   const propagate = (): boolean | 'closed' => {
     for (;;) {
-      if (!runQueue()) {
-        clearQ();
-        return false;
-      }
-      const r = loopRules();
+      const r = runQueue() && loopRules();
       if (r === 'changed') continue;
       clearQ();
+      fresh.length = 0;
       return r;
     }
   };
 
-  const rec = (s0: Int8Array, e: number, v: number) => {
+  const rec = (s0: Int8Array, on0: number, e: number, v: number) => {
     if (found >= limit) return;
     if (++nodes > budget) {
       found = limit;
       return;
     }
     st = s0.slice();
+    total = on0;
     if (e >= 0) set(e, v);
     else {
       for (let x = 0; x < V; x++) push(x);
       for (const c of cells) push(V + c);
+      if (not) push(V + not.c);
     }
     const r = propagate();
     if (!r) return;
@@ -230,8 +242,9 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
       found++;
       return;
     }
-    // Prefer extending a chain end; otherwise an edge of the tightest clue; otherwise any unknown.
-    let pick = -1;
+    // Settle the cell that must differ first, then extend a chain end; otherwise an edge of the tightest clue;
+    // otherwise any unknown.
+    let pick = (not && ce[not.c].find((f) => st[f] === -1)) ?? -1;
     for (let x = 0; x < V && pick < 0; x++) {
       let on = 0,
         u = -1;
@@ -259,11 +272,12 @@ function count(g: Geo, clue: number[], limit: number, budget: number) {
     }
     for (let f = 0; f < E && pick < 0; f++) if (st[f] === -1) pick = f;
     if (pick < 0) return; // no lines at all: not a loop
-    const here = st;
-    rec(here, pick, 1);
-    rec(here, pick, 0);
+    const here = st,
+      drawn = total;
+    rec(here, drawn, pick, 1);
+    rec(here, drawn, pick, 0);
   };
-  rec(new Int8Array(E).fill(-1), -1, 0);
+  rec(new Int8Array(E).fill(-1), 0, -1, 0);
   return { count: found, nodes };
 }
 
@@ -361,13 +375,18 @@ export interface Loop {
   /** Edges of the generated loop. */
   sol: boolean[];
   unique: boolean;
+  /** Solver positions it took. */
+  nodes: number;
 }
+
+/** Solver positions allowed per board (deterministic, unlike a clock). */
+const NODES = 60_000;
 
 /** `keep`: share of clues that must stay (0 = as few as uniqueness allows). */
 export function genLoop(w: number, h: number, keep: number, rng: Rng): Loop {
   const g = geometry(w, h);
   const N = w * h;
-  let budget = 60000; // total solver nodes (deterministic, unlike a clock)
+  let budget = NODES;
   let last: Loop | null = null;
   for (let attempt = 0; attempt < 20; attempt++) {
     const sol = boundary(g, region(w, h, rng.int(45, 60) / 100, rng));
@@ -375,7 +394,7 @@ export function genLoop(w: number, h: number, keep: number, rng: Rng): Loop {
     const clue = g.ce.map((es) => es.filter((e) => sol[e]).length);
     const full = count(g, clue, 2, 6000);
     budget -= full.nodes;
-    last = { g, clue, sol, unique: full.count === 1 };
+    last = { g, clue, sol, unique: full.count === 1, nodes: 0 };
     if (!last.unique) continue;
     const order = rng.shuffle(Array.from({ length: N }, (_, i) => i));
     const maxRemove = Math.floor(N * (1 - keep));
@@ -384,11 +403,14 @@ export function genLoop(w: number, h: number, keep: number, rng: Rng): Loop {
       if (removed >= maxRemove || budget <= 0) break;
       const v = clue[i];
       clue[i] = -1;
-      const r = count(g, clue, 2, 2500);
+      // The clues had a single answer, so any other one must break this clue: look only for those. A search that
+      // drags on nearly always ends up keeping the clue, so give up early.
+      const r = count(g, clue, 1, 800, { c: i, k: v });
       budget -= r.nodes;
-      if (r.count === 1) removed++;
+      if (!r.count) removed++;
       else clue[i] = v;
     }
+    last.nodes = NODES - budget;
     return last;
   }
   return last!;

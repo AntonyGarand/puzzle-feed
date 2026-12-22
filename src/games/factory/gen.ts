@@ -165,7 +165,7 @@ export function canFinish(f: Factory, placed: (Op | null)[], budget = 100_000): 
 }
 
 const OPS: Op[][] = [
-  ['+1', '+2', '+3', '×2'],
+  ['+1', '+2', '+3', '−1', '−2', '×2', '×3'],
   ['+1', '+2', '+3', '−1', '×2', '×3'],
   ['+1', '+2', '+3', '−1', '−2', '×2', '×3', '÷2'],
   ['+1', '+2', '+3', '−1', '−2', '×2', '×3', '÷2'],
@@ -177,7 +177,7 @@ function attempt(d: Difficulty, r: Rng): Factory | null {
   const cols = byLevel(d, [3, 4, 4, 5, 5]);
   const nSlots = byLevel(d, [2, 3, 4, 5, 6]);
   const merges = byLevel(d, [0, 0, 1, 1, 1]);
-  const decoys = byLevel(d, [0, 1, 1, 2, 2]);
+  const decoys = byLevel(d, [1, 1, 1, 2, 2]);
   const ops = OPS[d - 1];
   const kinds: Kind[] = Array.from({ length: rows * cols }, () => 'belt');
   const into = kinds.map(() => -1);
@@ -200,10 +200,10 @@ function attempt(d: Difficulty, r: Rng): Factory | null {
     .sort((a, b) => (a % cols) - (b % cols) || a - b);
   // A lane that turns must change on the way, or the turn is just a bigger input.
   if (kinds.some((k, i) => k === 'turn' && !kinds.slice(i - (i % cols), i).includes('slot'))) return null;
-  const inputs = Array.from({ length: rows }, () => r.int(1, d === 1 ? 5 : 9));
+  const inputs = Array.from({ length: rows }, () => r.int(1, 9));
   const sol = slots.map(() => r.pick(ops));
-  // Easy: two different tiles, one of them a multiplication, so the order matters.
-  if (d === 1 && (sol[0] === sol[1] || !sol.includes('×2'))) return null;
+  // Easy: one multiplication and one other tile, so the order matters.
+  if (d === 1 && sol.filter((o) => o[0] === '×').length !== 1) return null;
   const base = { rows, cols, kinds, into, slots, inputs };
   const full = evaluate(base, sol);
   if (full.vals.some((v, i) => kinds[i] !== 'dead' && v == null)) return null;
@@ -214,6 +214,7 @@ function attempt(d: Difficulty, r: Rng): Factory | null {
   if (targets.some((t, k) => t != null && t === empty.outs[k])) return null;
   if (targets.some((t) => t === 0)) return null;
   const extra = Array.from({ length: decoys }, () => r.pick(ops));
+  if (d === 1 && sol.includes(extra[0])) return null; // three different tiles to choose from
   // A varied tray: no tile more than twice.
   const pool = [...sol, ...extra];
   if (pool.some((o) => pool.filter((x) => x === o).length > 2)) return null;

@@ -95,8 +95,11 @@ function count(n: number, clue: number[], limit: number, budget: number): { coun
   return { count: found, nodes };
 }
 
-/** `keep`: share of clues that must stay (0 = as few as uniqueness allows). */
-export function genMosaic(n: number, keep: number, rng: Rng): Mosaic {
+/**
+ * `keep`: share of clues that must stay (0 = as few as uniqueness allows). `maxNodes` caps the solver's
+ * guesses: 1 = looking at one number at a time is enough.
+ */
+export function genMosaic(n: number, keep: number, rng: Rng, maxNodes = Infinity): Mosaic {
   const N = n * n;
   let budget = 120000;
   let last: Mosaic | null = null;
@@ -124,7 +127,7 @@ export function genMosaic(n: number, keep: number, rng: Rng): Mosaic {
       clue[i] = -1;
       const r = count(n, clue, 2, 1500);
       budget -= r.nodes;
-      if (r.count === 1) removed++;
+      if (r.count === 1 && r.nodes <= maxNodes) removed++;
       else clue[i] = v;
     }
     return last;

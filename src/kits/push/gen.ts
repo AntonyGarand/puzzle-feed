@@ -7,9 +7,8 @@ export interface Level extends Board {
   /** pushes allowed per crate (-1 = unlimited) */
   counts: number[];
   player: number;
-  /** moves and pushes in the shortest solution found by the generator */
-  moves: number;
-  pushes: number;
+  /** A known solution as pushes (index of the crate, direction), when the generator has one. */
+  sol?: { crate: number; dir: number }[];
 }
 
 export interface GenOpts {
@@ -23,8 +22,6 @@ export interface GenOpts {
   /** BFS states per attempt, and in total (deterministic budgets keep resume identical) */
   nodes: number;
   work: number;
-  /** counted crates: spare pushes per crate */
-  slack?: number;
   /** crates and player start in the first N columns (advancing wall) */
   startCols?: number;
   /** prefer solutions where a crate crosses a board edge */
@@ -64,8 +61,6 @@ interface Found {
   targets: number[];
   moves: number;
   pushes: number;
-  /** pushes each crate takes on the way (crates keep their index) */
-  per: number[];
   score: number;
   wraps: number;
 }
@@ -77,11 +72,9 @@ interface Found {
  */
 function explore(B: Board, R: Rules, start: St, cap: number, o: GenOpts): { found: Found[]; used: number } {
   const nb = nbr(B.w, B.h, R.wrap);
-  const nB = start.b.length;
   const states: St[] = [start];
   const pushes = new Uint16Array(cap + 4);
   const wraps = new Uint8Array(cap + 4);
-  const per = new Uint8Array((cap + 4) * nB);
   const seen = new Set<number>([stateKey(start)]);
   const first = new Map<number, number>();
   const startSet = new Set(start.b);
@@ -97,7 +90,6 @@ function explore(B: Board, R: Rules, start: St, cap: number, o: GenOpts): { foun
       states.push(m.st);
       pushes[n] = pushes[k] + (m.box >= 0 ? 1 : 0);
       wraps[n] = Math.min(250, wraps[k] + (m.wrapped ? 1 : 0));
-      for (let j = 0; j < nB; j++) per[n * nB + j] = Math.min(250, per[k * nB + j] + (j === m.box ? 1 : 0));
       if (m.box < 0) continue;
       const sk = setKey(m.st.b);
       if (!first.has(sk)) first.set(sk, n);
@@ -111,8 +103,7 @@ function explore(B: Board, R: Rules, start: St, cap: number, o: GenOpts): { foun
     let score = pushes[n] + 0.1 * moves;
     if (o.wantWrap) score += 3 * Math.min(wraps[n], 2);
     if (R.every) score += 0.25 * moves;
-    const pc = Array.from(per.subarray(n * nB, n * nB + nB));
-    found.push({ targets: b.toSorted((x, y) => x - y), moves, pushes: pushes[n], per: pc, score, wraps: wraps[n] });
+    found.push({ targets: b.toSorted((x, y) => x - y), moves, pushes: pushes[n], score, wraps: wraps[n] });
   }
   found.sort((a, b) => b.score - a.score);
   return { found, used: states.length };
@@ -140,15 +131,10 @@ export function generate(rng: Rng, R: Rules, o: GenOpts): Level {
     const { found, used } = explore(B, R, start, Math.min(o.nodes, work), o);
     work -= used;
     for (const f of found) {
-      let counts = boxes.map(() => -1);
-      if (R.counted) {
-        counts = f.per.map((n) => n + (o.slack ?? 0));
-        if (counts.some((n) => n > 12)) continue;
-      }
       const score = f.score + (good(f) ? 1000 : 0);
       if (score > bestScore) {
         bestScore = score;
-        best = { w, h, floor, targets: f.targets, boxes, counts, player, moves: f.moves, pushes: f.pushes };
+        best = { w, h, floor, targets: f.targets, boxes, counts: start.c, player };
       }
       break;
     }
@@ -158,7 +144,7 @@ export function generate(rng: Rng, R: Rules, o: GenOpts): Level {
   // Fallback (practically unreachable): one crate in an open room, pushed right until it stops.
   const floor = new Array<boolean>(w * h).fill(true);
   const B: Board = { w, h, floor, targets: [] };
-  const start: St = { p: w + 1, b: [w + 2], c: [R.counted ? 1 : -1], t: 0 };
+  const start: St = { p: w + 1, b: [w + 2], c: [-1], t: 0 };
   const m = step(B, R, nbr(w, h, R.wrap), start, 1)!;
-  return { w, h, floor, targets: [m.to], boxes: start.b, counts: start.c, player: start.p, moves: 1, pushes: 1 };
+  return { w, h, floor, targets: [m.to], boxes: start.b, counts: start.c, player: start.p };
 }

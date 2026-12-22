@@ -1,25 +1,45 @@
 /* Shared look of the gimmick crate games (push-ice, push-count, push-wrap, push-wall). */
+/* Each game has its own floor and wall material on top of its tone, so a glance tells them apart:
+   ice between snow blocks, a yellow yard with dark bricks, purple space with asteroids, a concrete lane. */
 [data-puzzle='push-ice'] {
   --accent: var(--p6);
-  --pk-me: var(--p5);
+  --pk-me: var(--p7);
+  --pk-floor: color-mix(in srgb, var(--p6) 26%, var(--cell));
+  --pk-wall: color-mix(in srgb, var(--p6) 8%, var(--paper));
 }
 [data-puzzle='push-count'] {
   --accent: var(--p4);
   --pk-me: var(--p2);
+  --pk-floor: color-mix(in srgb, var(--p4) 24%, var(--cell));
+  --pk-wall: color-mix(in srgb, var(--p4) 14%, var(--coal));
 }
 [data-puzzle='push-wrap'] {
   --accent: var(--p5);
-  --pk-me: var(--p2);
+  --pk-me: var(--p4);
+  --pk-floor: color-mix(in srgb, var(--p5) 34%, var(--cell));
+  --pk-wall: color-mix(in srgb, var(--p5) 55%, var(--muted));
 }
 [data-puzzle='push-wall'] {
   --accent: var(--p7);
   --pk-me: var(--p2);
+  --pk-floor: color-mix(in srgb, var(--muted) 24%, var(--cell));
+  --pk-wall: color-mix(in srgb, var(--muted) 85%, var(--ink));
 }
 :is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wrap'], [data-puzzle='push-wall']) .pk-grid {
   position: relative;
   touch-action: none;
   --lift: max(2px, var(--csh));
   --unit: calc(var(--board) / var(--cols));
+}
+/* room for the frame around the board, which the card would clip */
+:is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wall']) .pk-grid {
+  --unit: calc((var(--board) - 14px) / var(--cols));
+  width: calc(var(--board) - 14px);
+}
+[data-puzzle='push-wall'] .pk-grid {
+  --unit: calc((var(--board) - 28px) / var(--cols));
+  width: calc(var(--board) - 28px);
+  margin-left: 14px;
 }
 /* walled rooms: a frame so the board's edge reads as a wall (crates stop there) */
 :is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wall']) .pk-grid {
@@ -35,7 +55,7 @@
       max(1.5px, calc(var(--cbw) * 0.6)) no-repeat,
     linear-gradient(color-mix(in srgb, var(--ink) 30%, transparent), color-mix(in srgb, var(--ink) 30%, transparent)) 50% 0 /
       max(1.5px, calc(var(--cbw) * 0.6)) 50% no-repeat,
-    color-mix(in srgb, var(--muted) 62%, var(--cell));
+    var(--pk-wall);
   box-shadow:
     inset 0 var(--lit) 0 color-mix(in srgb, var(--cell) 45%, transparent),
     inset 0 calc(var(--lit) * -1) 0 color-mix(in srgb, var(--ink) 18%, transparent),
@@ -45,7 +65,7 @@
 :is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wrap'], [data-puzzle='push-wall']) .pk-grid .cell:not(.wall) {
   box-shadow: none;
   border-color: color-mix(in srgb, var(--ink) 28%, transparent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--cell-alt));
+  background: var(--pk-floor);
 }
 :is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wrap'], [data-puzzle='push-wall'])
   .pk-grid
@@ -63,7 +83,41 @@
       color-mix(in srgb, var(--cell) 55%, transparent) 52% 56%,
       transparent 56%
     ),
-    color-mix(in srgb, var(--p6) 26%, var(--cell));
+    var(--pk-floor);
+}
+/* snow block: one smooth face with a blue shaded edge */
+[data-puzzle='push-ice'] .cell.wall {
+  background: linear-gradient(135deg, var(--pk-wall) 62%, color-mix(in srgb, var(--p6) 45%, var(--paper)) 62%);
+}
+/* counted: mortar lines light enough to show on the dark bricks */
+[data-puzzle='push-count'] .cell.wall {
+  background:
+    linear-gradient(var(--p4), var(--p4)) 0 50% / 100% 1.5px no-repeat,
+    linear-gradient(var(--p4), var(--p4)) 50% 0 / 1.5px 50% no-repeat,
+    linear-gradient(var(--p4), var(--p4)) 25% 100% / 1.5px 50% no-repeat,
+    var(--pk-wall);
+}
+/* wrap: a starry floor and round asteroids */
+[data-puzzle='push-wrap'] .pk-grid .cell:not(.wall, .tg, .bx) {
+  background:
+    radial-gradient(circle at 28% 30%, var(--fg) 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 74% 66%, var(--fg) 0 0.8px, transparent 1.3px), var(--pk-floor);
+}
+[data-puzzle='push-wrap'] .pk-grid .cell.wall {
+  border-radius: 46% 54% 50% 50%;
+  background:
+    radial-gradient(circle at 34% 36%, color-mix(in srgb, var(--ink) 32%, transparent) 0 13%, transparent 14%),
+    radial-gradient(circle at 66% 62%, color-mix(in srgb, var(--ink) 32%, transparent) 0 9%, transparent 10%), var(--pk-wall);
+}
+/* wall rush: steel plates with a rivet in each corner */
+[data-puzzle='push-wall'] .cell.wall {
+  --rivet: radial-gradient(circle, var(--cell) 0 1.6px, transparent 2.1px);
+  background:
+    var(--rivet) 0 0 / 42% 42% no-repeat,
+    var(--rivet) 100% 0 / 42% 42% no-repeat,
+    var(--rivet) 0 100% / 42% 42% no-repeat,
+    var(--rivet) 100% 100% / 42% 42% no-repeat,
+    var(--pk-wall);
 }
 /* target: a green pad with a bullseye */
 :is([data-puzzle='push-ice'], [data-puzzle='push-count'], [data-puzzle='push-wrap'], [data-puzzle='push-wall']) .pk-grid .cell.tg {
@@ -181,7 +235,7 @@
   border-color: var(--bad-ink);
   border-style: solid;
   background:
-    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--bad) 28%, transparent) 0 5px, transparent 5px 11px), var(--cell-alt);
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--bad) 28%, transparent) 0 5px, transparent 5px 11px), var(--pk-floor);
 }
 [data-puzzle='push-wall'] .pk-grid .cell.warn.tg {
   background:
@@ -204,11 +258,11 @@
   position: absolute;
   top: 0;
   bottom: var(--csh);
-  left: -11px;
-  width: 7px;
+  left: -15px;
+  width: 12px;
   border: 2px solid var(--ink);
   border-radius: 3px;
-  background: repeating-linear-gradient(-45deg, var(--ink) 0 4px, var(--bad) 4px 8px);
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 5px, var(--bad) 5px 11px);
 }
 [data-puzzle='push-wall'] .pk-wallbar {
   display: flex;

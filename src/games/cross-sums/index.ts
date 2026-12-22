@@ -195,9 +195,9 @@ export const crossSums: PuzzleDef = {
       sol,
       cells: cellEls,
       units: runs.map((run, k) => ({ kind: 'run', across: run.across, cells: run.cells, sum: units[k].sum, clue: [cellEls[run.clue]] })),
+      spot: (i) => [Math.floor(i / n), i % n],
       vals: entryVals(inst),
       place: entryPlace(inst, cellEls),
-      scope: ['its two runs', 'ses deux segments'],
     };
     inst.hint = makeHint(assist);
     inst.check = makeCheck(assist);

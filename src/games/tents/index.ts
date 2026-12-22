@@ -383,8 +383,8 @@ export const tents: PuzzleDef = {
       last = -1;
       return {
         text: L(
-          'Only a tent fits here: every tree still needs its own tent, and the row and column counts leave no other spot.',
-          'Seule une tente convient ici : chaque arbre a besoin de sa tente, et les totaux de la rangée et de la colonne ne laissent pas d’autre place.',
+          'No single tree or count decides here. This cell gets a tent: with grass here, some tree or count runs out of room further on.',
+          'Aucun arbre ni total ne décide seul ici. Cette case reçoit une tente : avec du gazon ici, un arbre ou un total manquerait de place plus loin.',
         ),
         at: els([i]),
         play: pitch([i]),

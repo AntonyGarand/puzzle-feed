@@ -94,17 +94,13 @@ export function towerMove(pos: Pos, k: number, peg: number): Move | null {
 }
 
 /**
- * Easy is the classic tower from the left peg to the right one; Medium starts scattered and stacks
- * on one peg; harder levels go from one scattered layout to another, with more rings.
+ * Easy and Medium start scattered and stack a tower on one peg; harder levels go from one scattered
+ * layout to another, with more rings.
  */
 export function genRings(rng: Rng, d: Difficulty): Rings {
   const n = byLevel(d, [3, 4, 5, 6, 7]);
-  if (d === 1) {
-    const goal = new Array<number>(n).fill(2);
-    return { n, start: new Array<number>(n).fill(0), goal, dist: distances(goal) };
-  }
   const [lo, hi] = byLevel(d, [
-    [0, 0],
+    [4, 7],
     [9, 15],
     [13, 22],
     [24, 40],
@@ -114,7 +110,7 @@ export function genRings(rng: Rng, d: Difficulty): Rings {
   let best: Rings | null = null;
   let bestGap = Infinity;
   for (let attempt = 0; attempt < 40; attempt++) {
-    const goal = d === 2 ? new Array<number>(n).fill(rng.int(0, PEGS - 1)) : scatter();
+    const goal = d <= 2 ? new Array<number>(n).fill(rng.int(0, PEGS - 1)) : scatter();
     const dist = distances(goal);
     for (let t = 0; t < 30; t++) {
       const start = scatter();

@@ -113,7 +113,9 @@ export function genGems(rng: Rng, d: Difficulty): GemsPuzzle {
   const G = byLevel(d, [3, 5, 6, 8, 10]);
   const walk = byLevel(d, [5, 8, 11, 14, 18]);
   const minBest = byLevel(d, [3, 4, 6, 8, 10]);
-  const slack = byLevel(d, [0, 0, 0, 3, 1]);
+  // Spare moves (0: no limit). Someone who always grabs the most gems in reach wins about
+  // 100 / 94 / 66 / 39 / 9% of boards.
+  const slack = byLevel(d, [0, 0, 8, 5, 2]);
   const N = n * n;
   let fallback: GemsPuzzle | null = null;
   for (let attempt = 0; attempt < 80; attempt++) {

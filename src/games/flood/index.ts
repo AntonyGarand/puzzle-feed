@@ -2,106 +2,9 @@ import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { board, h, pad, PALETTE, restartBtn, shake, undoBtn } from '../../ui/dom';
 import { mark, setMark } from '../../ui/symbols';
+import { area, flood, movesNeeded, outOfReach, regionSize, solveFlood } from './rules';
 import './style.css';
 import '../../kits/moves-left/moves-left.css';
-
-/** Flood from the top-left corner with colour `c`; returns the new grid. */
-function flood(g: number[], n: number, c: number): number[] {
-  const out = [...g];
-  const from = g[0];
-  if (from === c) return out;
-  const stack = [0];
-  const seen = new Set([0]);
-  while (stack.length) {
-    const i = stack.pop()!;
-    out[i] = c;
-    const r = Math.floor(i / n),
-      col = i % n;
-    for (const j of [r > 0 ? i - n : -1, r < n - 1 ? i + n : -1, col > 0 ? i - 1 : -1, col < n - 1 ? i + 1 : -1]) {
-      if (j >= 0 && !seen.has(j) && g[j] === from) {
-        seen.add(j);
-        stack.push(j);
-      }
-    }
-  }
-  return out;
-}
-function regionSize(g: number[], n: number): number {
-  const c = g[0];
-  const stack = [0];
-  const seen = new Set([0]);
-  while (stack.length) {
-    const i = stack.pop()!;
-    const r = Math.floor(i / n),
-      col = i % n;
-    for (const j of [r > 0 ? i - n : -1, r < n - 1 ? i + n : -1, col > 0 ? i - 1 : -1, col < n - 1 ? i + 1 : -1]) {
-      if (j >= 0 && !seen.has(j) && g[j] === c) {
-        seen.add(j);
-        stack.push(j);
-      }
-    }
-  }
-  return seen.size;
-}
-
-/**
- * Every colour still outside the corner area costs at least one more move, so the board is lost when
- * there are more of them than moves left.
- */
-export function outOfReach(g: number[], n: number, left: number): boolean {
-  const mine = new Set(flood(g, n, g[0] === 0 ? 1 : 0).flatMap((v, i) => (v !== g[i] ? [i] : [])));
-  const colours = new Set(g.filter((_, i) => !mine.has(i)));
-  return colours.size > left;
-}
-
-/**
- * A lower bound on the moves still needed: every colour outside the corner area costs a move, and
- * each move only swallows the patches touching the area, so the farthest patch (counted in patches
- * to cross) needs that many moves too.
- */
-export function movesNeeded(g: number[], n: number): { colours: number; far: number; farCell: number } {
-  const N = n * n;
-  const nb = (i: number) => {
-    const r = Math.floor(i / n),
-      c = i % n;
-    return [r > 0 ? i - n : -1, r < n - 1 ? i + n : -1, c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1].filter((j) => j >= 0);
-  };
-  // Same-colour patches, then a breadth-first search over touching patches from the corner one.
-  const lab = new Int32Array(N).fill(-1);
-  let k = 0;
-  for (let i = 0; i < N; i++) {
-    if (lab[i] >= 0) continue;
-    lab[i] = k;
-    const st = [i];
-    while (st.length)
-      for (const j of nb(st.pop()!))
-        if (lab[j] < 0 && g[j] === g[i]) {
-          lab[j] = k;
-          st.push(j);
-        }
-    k++;
-  }
-  const adj = Array.from({ length: k }, () => new Set<number>());
-  for (let i = 0; i < N; i++) for (const j of nb(i)) if (lab[j] !== lab[i]) adj[lab[i]].add(lab[j]);
-  const dist = new Int32Array(k).fill(-1);
-  dist[lab[0]] = 0;
-  const q = [lab[0]];
-  for (let x = 0; x < q.length; x++)
-    for (const y of adj[q[x]])
-      if (dist[y] < 0) {
-        dist[y] = dist[q[x]] + 1;
-        q.push(y);
-      }
-  let far = 0,
-    farCell = 0;
-  const colours = new Set<number>();
-  for (let i = 0; i < N; i++) {
-    const d = dist[lab[i]];
-    if (d > far) [far, farCell] = [d, i];
-    if (d > 0) colours.add(g[i]);
-  }
-  return { colours: colours.size, far, farCell };
-}
 
 /** Colour names for the guide, matching PALETTE (French as nouns: « le vert »). */
 const NAMES_EN = ['orange', 'blue', 'green', 'yellow', 'purple', 'teal', 'pink', 'lime'];
@@ -113,6 +16,7 @@ export const floodPuzzle: PuzzleDef = {
     return L('Flood', 'Inondation');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Flood the whole board with one colour.', 'Couvrez toute la grille d’une seule couleur.');
   },
@@ -152,31 +56,12 @@ export const floodPuzzle: PuzzleDef = {
     const { root, rng, difficulty: d } = ctx;
     const n = byLevel(d, [6, 8, 10, 12, 14]);
     const k = byLevel(d, [3, 4, 5, 6, 6]);
-    // Slack over a 2-ply greedy solve: a plain greedy player still fits the limit ~93% of the time on
-    // Expert and ~80% on Master (checked over 120 boards per level).
-    const slack = byLevel(d, [4, 4, 3, 3, 2]);
+    // Moves to spare over a good plan (see `solveFlood`). Measured over 100 boards a level: always taking
+    // the biggest colour wins 100 / 99 / 53 / 39 / 20%, looking one pick ahead 100 / 100 / 85 / 81 / 71%.
+    const slack = byLevel(d, [4, 4, 2, 3, 3]);
     let g = Array.from({ length: n * n }, () => rng.int(0, k - 1));
-
-    // Greedy solve (with a one-move lookahead) to set a fair move limit.
-    let sim = g,
-      greedy = 0;
-    while (regionSize(sim, n) < n * n && greedy < 200) {
-      let best = sim,
-        bestS = -1;
-      for (let c = 0; c < k; c++) {
-        if (c === sim[0]) continue;
-        const a = flood(sim, n, c);
-        let s = regionSize(a, n) * 4;
-        for (let c2 = 0; c2 < k; c2++) if (c2 !== c) s = Math.max(s, regionSize(a, n) * 3 + regionSize(flood(a, n, c2), n));
-        if (s > bestS) {
-          bestS = s;
-          best = a;
-        }
-      }
-      sim = best;
-      greedy++;
-    }
-    const limit = greedy + slack;
+    const opening = solveFlood(g, n, k, 99)!;
+    const limit = opening.length + slack;
     let moves = 0;
     /** Positions before each move or restart, for undo (undo gives the move back). */
     let hist: { g: number[]; m: number }[] = [];
@@ -266,63 +151,58 @@ export const floodPuzzle: PuzzleDef = {
       if (Array.isArray(sv.hist)) hist = sv.hist.filter((e): e is { g: number[]; m: number } => isBoard(e?.g) && isMoves(e?.m));
     }
     // ---- Guide ----
-    /** Cells of the top-left area. */
-    const area = (b: number[]) => {
-      const a = flood(b, n, b[0] === 0 ? 1 : 0);
-      return b.map((_, i) => i).filter((i) => a[i] !== b[i]);
-    };
     const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
-    const need = (b: number[]) => {
-      const m = movesNeeded(b, n);
-      return Math.max(m.colours, m.far);
-    };
-    /** A sequence of colours that covers the board within `left` moves (beam search), or null. */
+    /** Known ways to cover the board, by position, and positions with none found within that many moves. */
     const plans = new Map<string, number[]>();
+    const none = new Map<string, number>();
+    /** Remember a plan for each position along it. */
+    const learn = (b: number[], seq: number[]) => {
+      let x = b;
+      seq.forEach((c, i) => {
+        plans.set(x.join(''), seq.slice(i));
+        x = flood(x, n, c);
+      });
+    };
+    learn(g0, opening);
+    /** Colours that cover the board within `left` moves, or null when none are found. */
     const planFor = (b: number[], left: number): number[] | null => {
       const key = b.join('');
       const known = plans.get(key);
       if (known && known.length <= left) return known;
-      type St = { b: number[]; seq: number[]; score: number };
-      let beam: St[] = [{ b, seq: [], score: 0 }];
-      for (let depth = 0; depth < left && beam.length; depth++) {
-        const next: St[] = [];
-        const seen = new Set<string>();
-        for (const st of beam)
-          for (let c = 0; c < k; c++) {
-            if (c === st.b[0]) continue;
-            const a = flood(st.b, n, c);
-            const size = regionSize(a, n);
-            if (size === n * n) {
-              const seq = [...st.seq, c];
-              // Remember the rest of the plan for each position along it.
-              let x = b;
-              for (let i = 0; i < seq.length; i++) {
-                plans.set(x.join(''), seq.slice(i));
-                x = flood(x, n, seq[i]);
-              }
-              return seq;
-            }
-            const lb = need(a);
-            if (depth + 1 + lb > left) continue;
-            const id = a.join('');
-            if (seen.has(id)) continue;
-            seen.add(id);
-            next.push({ b: a, seq: [...st.seq, c], score: size - 6 * lb });
-          }
-        next.sort((x, y) => y.score - x.score);
-        beam = next.slice(0, 16);
-      }
-      return null;
+      if ((none.get(key) ?? 0) >= left) return null;
+      const seq = solveFlood(b, n, k, left);
+      if (seq) learn(b, seq);
+      else none.set(key, left);
+      return seq;
     };
-    /** Dead end: more moves needed than are left (a proven lower bound). Back out with undo. */
+    /**
+     * Dead end: more moves needed than are left (a proven lower bound), or no plan found that fits. Back
+     * out with undo, as far as it takes: the starting board always has a plan, so this ends.
+     */
     const check = (): Hint | null => {
       const size = regionSize(g, n);
       if (size === n * n || moves >= limit) return null;
       const left = limit - moves;
       const m = movesNeeded(g, n);
       const want = Math.max(m.colours, m.far);
-      if (want <= left) return null;
       const ml = P(left, ['move left', 'moves left'], ['coup restant', 'coups restants']);
+      if (want <= left) {
+        if (planFor(g, left)) return null;
+        return {
+          kind: 'stuck',
+          text: hist.length
+            ? L(
+                `I find no way to cover the board from here with ${ml}: an earlier pick cost too much. Undo a move.`,
+                `Je ne trouve aucune façon de couvrir la grille d’ici avec ${ml} : un choix précédent a coûté trop cher. Annulez un coup.`,
+              )
+            : L(
+                `I find no way to cover the board from here with ${ml}. Restart to get every move back.`,
+                `Je ne trouve aucune façon de couvrir la grille d’ici avec ${ml}. Repartez pour ravoir tous vos coups.`,
+              ),
+          at: [hist.length ? undoEl : restartEl],
+          play: hist.length ? undo : restart,
+        };
+      }
       return {
         kind: 'stuck',
         text:
@@ -336,8 +216,8 @@ export const floodPuzzle: PuzzleDef = {
                 `Il vous faudrait au moins ${want} coups de plus : ${m.colours} couleurs restent hors de votre zone et chacune coûte un coup. Il vous reste ${ml} : annulez un coup.`,
               ),
         why: m.far >= m.colours ? [cells[m.farCell]] : [],
-        at: [undoEl],
-        play: undo,
+        at: [hist.length ? undoEl : restartEl],
+        play: hist.length ? undo : restart,
       };
     };
     let lastKind = '';
@@ -345,7 +225,7 @@ export const floodPuzzle: PuzzleDef = {
       const size = regionSize(g, n);
       if (size === n * n || moves >= limit) return null;
       const plan = planFor(g, limit - moves);
-      const mine = new Set(area(g));
+      const mine = new Set(area(g, n));
       // Score each colour the way the move limit was set: grab now, plus the best follow-up.
       const opts = [...Array(k).keys()]
         .filter((c) => c !== g[0])
@@ -354,7 +234,7 @@ export const floodPuzzle: PuzzleDef = {
           const now = regionSize(a, n);
           let next = now;
           for (let c2 = 0; c2 < k; c2++) if (c2 !== c) next = Math.max(next, regionSize(flood(a, n, c2), n));
-          const reg = new Set(area(a));
+          const reg = new Set(area(a, n));
           const gone = !a.some((v, i) => v === c && !reg.has(i));
           return { c, gain: now - size, more: next - now, score: Math.max(now * 4, now * 3 + next), gone, reg };
         });
@@ -431,7 +311,8 @@ export const floodPuzzle: PuzzleDef = {
     };
 
     const undoEl = undoBtn(undo);
-    ctx.controls(undoEl, restartBtn(restart));
+    const restartEl = restartBtn(restart);
+    ctx.controls(undoEl, restartEl);
     root.append(head, grid, palette);
     render();
     return {

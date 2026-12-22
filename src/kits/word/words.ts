@@ -8,14 +8,4 @@ absolute abstract academic accepted accident accuracy accurate actively activity
 `;
 
 export const WORDS: Record<number, string[]> = {};
-export const ANAGRAMS = new Map<string, Set<string>>();
-const key = (w: string) => [...w].sort().join('');
-
-for (const w of new Set(RAW.split(/\s+/).filter(Boolean))) {
-  (WORDS[w.length] ??= []).push(w);
-  const k = key(w);
-  if (!ANAGRAMS.has(k)) ANAGRAMS.set(k, new Set());
-  ANAGRAMS.get(k)!.add(w);
-}
-
-export const anagramKey = key;
+for (const w of new Set(RAW.split(/\s+/).filter(Boolean))) (WORDS[w.length] ??= []).push(w);

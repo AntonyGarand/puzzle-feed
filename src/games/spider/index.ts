@@ -14,24 +14,18 @@ import {
   progressPlanS,
   progressS,
   runStartS,
+  S_LEVELS,
   wonS,
+  type SRules,
   type SState,
 } from './rules';
 import { bindTable, History } from '../../kits/card/table';
 
-const TOP = 1.7;
+/** Card height / width (also `--ca` in style.css): narrow columns leave room for taller cards. */
+const CA = 1.75;
+const TOP = CA + 0.3;
 
-interface Cfg {
-  suits: number[];
-  copies: number;
-  cols: number;
-  dealt: number;
-  tab: number;
-  /** How often a card turned up while building the deal is one that fits (0 to 1). */
-  help: number;
-}
-
-function validState(v: unknown, cfg: Cfg): v is SState {
+function validState(v: unknown, cfg: SRules): v is SState {
   const s = v as SState;
   if (!s || !Array.isArray(s.cols) || s.cols.length !== cfg.cols || !Array.isArray(s.stock) || !Array.isArray(s.done)) return false;
   if (!s.cols.every((c) => Array.isArray(c?.d) && Array.isArray(c?.u)) || typeof s.moves !== 'number') return false;
@@ -45,6 +39,7 @@ export const spider: PuzzleDef = {
     return L('Spider', 'Araignée');
   },
   category: 'cards',
+  genVersion: 2,
   get rules() {
     return L('Stack down; full K→A runs of one suit clear away.', 'Empilez en descendant; les suites R→A d’une sorte partent.');
   },
@@ -89,16 +84,11 @@ export const spider: PuzzleDef = {
   par: (d) => byLevel(d, [240, 360, 540, 900, 1500]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const cfg = byLevel<Cfg>(d, [
-      { suits: [0], copies: 4, cols: 8, dealt: 36, tab: 9, help: 0.3 },
-      { suits: [0], copies: 6, cols: 8, dealt: 46, tab: 9, help: 0.5 },
-      { suits: [0, 1], copies: 3, cols: 8, dealt: 46, tab: 9, help: 0.8 },
-      { suits: [0, 1], copies: 4, cols: 10, dealt: 54, tab: 10.5, help: 0.7 },
-      { suits: [0, 1, 2, 3], copies: 2, cols: 10, dealt: 54, tab: 10.5, help: 0.9 },
-    ]);
+    const cfg = S_LEVELS[d - 1];
+    const tab = d > 3 ? 12.4 : 9.4;
     const runs = cfg.suits.length * cfg.copies;
-    // Always winnable: dealt by playing a winning game (see genS).
-    const built = genS(rng, cfg.suits, cfg.copies, cfg.cols, cfg.dealt, cfg.help);
+    // Always winnable (dealt by playing a winning game), and harder to win carelessly at each level (see genS).
+    const built = genS(rng, cfg);
     built.s = structuredClone(built.s);
     let s = structuredClone(built.s);
     const hist = new History<SState>(60);
@@ -107,7 +97,7 @@ export const spider: PuzzleDef = {
       s = sv.s;
       hist.restore(sv.hist);
     }
-    const table = tableEl(cfg.cols, TOP + cfg.tab, cfg.suits.length > 2 ? 'four-colour' : '');
+    const table = tableEl(cfg.cols, TOP + tab, cfg.suits.length > 2 ? 'four-colour' : '');
     let over = false;
     /** No deal left and no way to turn a card or finish a run: shuffling runs around can't win (undo can). */
     let doomed = false;
@@ -130,13 +120,13 @@ export const spider: PuzzleDef = {
     const colCache: ({ key: string; el: HTMLElement } | undefined)[] = [];
     const render = () => {
       const kids: HTMLElement[] = [];
-      const sp = pileEl('s', 0, 0);
+      const sp = pileEl('s', 0, 0, CA);
       sp.append(slotEl('s'));
       const deals = s.stock.length / cfg.cols;
       for (let k = 0; k < Math.min(deals, 5); k++) sp.append(cardEl(0, false, 's', k, `--dx:${k * 0.12}`, 'stock'));
       if (deals) sp.append(h('span', { class: 'badge' }, deals));
       kids.push(sp);
-      const dp = pileEl('done', 2, 0);
+      const dp = pileEl('done', 2, 0, CA);
       if (!s.done.length) dp.append(slotEl('done', L('K', 'R')));
       s.done.forEach((su, k) => dp.append(cardEl(su * 13 + 12, true, 'done', k, `--dx:${k * 0.32}`, 'lock')));
       kids.push(dp);
@@ -148,10 +138,10 @@ export const spider: PuzzleDef = {
           kids.push(kept.el);
           return;
         }
-        const tp = pileEl('t' + k, k, TOP, cfg.tab);
+        const tp = pileEl('t' + k, k, TOP, tab);
         colCache[k] = { key, el: tp };
         tp.append(slotEl('t' + k));
-        const ys = fan(col.d.length, col.u.length, cfg.tab, 0.18, 0.42);
+        const ys = fan(col.d.length, col.u.length, tab, 0.24, 0.5, CA);
         col.d.forEach((c, i) => tp.append(cardEl(c, false, 't' + k, i, `--y:${ys[i]}`)));
         col.u.forEach((c, j) => tp.append(cardEl(c, true, 't' + k, col.d.length + j, `--y:${ys[col.d.length + j]}`)));
         kids.push(tp);
@@ -264,7 +254,8 @@ export const spider: PuzzleDef = {
     let deal0: { keys: string[]; line: Mv[] } | null = null;
     let plan: { keys: string[]; line: Mv[] } | null = null;
     const follow = (l: { keys: string[]; line: Mv[] } | null): Mv | undefined => {
-      const at = l ? l.keys.indexOf(keyOf(s)) : -1;
+      // The last visit: the winning line may pass twice through a position, and following the first would loop.
+      const at = l ? l.keys.lastIndexOf(keyOf(s)) : -1;
       return at >= 0 ? l!.line[at] : undefined;
     };
     const lineFrom = (x0: SState, line: Mv[]) => {

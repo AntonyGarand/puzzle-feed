@@ -34,6 +34,8 @@ Read these first:
 - **Undo:** for perfect-information games (no hidden tiles, lives, random spawns or scores), set `undo: true` instead of building an Undo button. Build your own with `undoBtn()` only when undo follows game rules the snapshots can't express (Flood and Slide give back the spent move; Flood's dead-end hint points at the button). The card then shows Undo (and handles Ctrl/Cmd+Z), stepping back through `snapshot()` states by re-creating the game from `ctx.saved`. Top-level `sel` / `cur` count as selection, not moves. `test/undo.test.ts` checks that restoring is exact.
 - A new puzzle must never start already solved.
 - Validate by the rules, not by comparing with a stored solution, unless the generator guarantees a unique solution.
+- **The same seed must keep dealing the same board.** Packs, share codes, daily lists and saves only store the seed. `test/golden.test.ts` fails when a board changes; if you meant it, bump the game's `genVersion` for the levels that changed (unfinished games on the old boards are then dropped) and run `npm run golden`. Run it for a new game too, to add its line.
+- Set `dailyFrom` on a new game to a date a few days after its release: until then it stays out of the daily lists, so players who haven't updated get the same ones.
 - Difficulty 1 to 5 (Easy, Medium, Hard, Expert, Master) must make a real difference: size, givens, constraints, move limits. `par(d)` is a realistic target solve time in seconds and drives auto-levelling.
 - Generation must be fast: under about 300 ms typically, and never over 1500 ms at any level (tested with 15 seeds × 5 levels). Use node/attempt budgets with a fallback.
 - `rules` is one line of 60 characters or fewer.
@@ -43,6 +45,9 @@ Read these first:
 
 - Use `board(cols, rows, extraClass)` and `.cell` for grids. Its width is `var(--board)`, so the game fits any screen. Keep total height within about `var(--board)` plus 120 px for pads and palettes.
 - Reuse `.cell.on`, `.sel`, `.given`, `.err`, `.miss`, `.hint`, `.x`, plus `btn()`, `undoBtn()` / `restartBtn()` / `clearBtn()`, `pad()`, `.key.swatch` with `--c:${PALETTE[i]}`, `.dots`, `.big` and `.input`. Don't invent new button or tile styles.
+- Short phones: `Card` shrinks `--board` until the game fits, and pads keep tappable keys whatever the board's size (`--stage-w`, the width they may use). A part whose text needs room can use `max(var(--board), var(--stage-w, 0px))`. Declare custom properties made from `--board` inside the board, never on `[data-puzzle='<id>']` itself: there it isn't the fitted size yet. `npm run e2e:fit` (needs `npm run dev`) must pass.
+- Screen readers: the card names every `button.cell` of a `board()` ("Row 3, column 4, empty") from its text and classes. Add your state classes to the table in `src/ui/cell-names.ts`. An `aria-label` you set yourself is kept, with the place in front.
+- Add the names people know the genre by to `src/pages/search-terms.ts`, in both languages. They're only searched on the Games page, never shown.
 - Tokens: `--ink` (borders and shadows), `--bw` (border width), `--sh` (shadow offset), `--cell` / `--cell-alt` (surfaces), `--fg`, `--muted`, `--accent` (the game's tone), `--accent-soft`, `--on-tone` (text on bright fills), `--good`, `--bad`, `--p1`…`--p8` (palette), `--r`, `--r-cell`.
 - For extra CSS, create `src/games/<id>/style.css`, import it from the module (`import './style.css';`), and scope every rule under `[data-puzzle='<id>']`. Set the game's tone there: `[data-puzzle='<id>'] { --accent: var(--pN); }`.
 - For drag interactions, use pointer events with `touch-action: none` on the drag surface. Don't use HTML5 drag-and-drop. The feed scrolls vertically, so swipes inside a game must not leak into it.

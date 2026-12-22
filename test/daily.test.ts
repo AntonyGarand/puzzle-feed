@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DAILY_SIZE, dailyStats, dailyStreak, generateDaily, getDaily, isComplete, shiftDate } from '../src/core/daily';
+import { DAILY_SIZE, dailyDate, dailyStats, dailyStreak, generateDaily, getDaily, isComplete } from '../src/core/daily';
+import { shiftDate } from '../src/core/days';
 import { _setLocaleForTests } from '../src/core/i18n';
 import { getProfile, prefs, record, recordDaily, resetProfile, stats } from '../src/core/store';
 import { LEVELS, type Difficulty } from '../src/core/types';
@@ -23,15 +24,55 @@ describe('daily lists', () => {
     expect(b).toEqual(a);
   });
 
-  it('has distinct, known games from several categories', () => {
-    for (const l of LEVELS) {
-      const list = generateDaily('2026-11-20', l, PUZZLES);
+  /** 60 days of lists at every level. */
+  const manyLists = (defs: typeof PUZZLES) =>
+    Array.from({ length: 60 }, (_, i) => shiftDate('2027-01-01', i)).flatMap((d) => LEVELS.map((l) => generateDaily(d, l, defs)));
+
+  it('has distinct, known games: at most two of a category and one opt-in', () => {
+    for (const list of manyLists(PUZZLES)) {
       expect(list).toHaveLength(DAILY_SIZE);
       expect(new Set(list.map((x) => x.id)).size).toBe(DAILY_SIZE);
-      const cats = new Set(list.map((x) => puzzle(x.id).category));
-      expect(cats.size).toBe(DAILY_SIZE);
+      const cats = list.map((x) => puzzle(x.id).category);
+      for (const c of cats) expect(cats.filter((x) => x === c).length).toBeLessThanOrEqual(2);
+      expect(list.filter((x) => puzzle(x.id).offByDefault).length).toBeLessThanOrEqual(1);
       for (const x of list) expect(x.seed).toBe(x.seed >>> 0);
     }
+  });
+
+  it('gives every game about the same chance, whatever the size of its category', () => {
+    const lists = manyLists(PUZZLES);
+    const share = (id: string) => lists.filter((l) => l.some((x) => x.id === id)).length / lists.length;
+    // Rotating over the categories dealt Pairs in 36 % of lists and Sudoku in 2 %.
+    expect(share('pairs')).toBeLessThan(0.15);
+    expect(share('sudoku')).toBeGreaterThan(0.03);
+  });
+
+  it('barely moves when a game is added', () => {
+    const extra = { ...puzzle('sudoku'), id: 'brand-new' };
+    const before = manyLists(PUZZLES);
+    const after = manyLists([...PUZZLES, extra]);
+    const changed = before.filter((l, i) => JSON.stringify(l) !== JSON.stringify(after[i])).length;
+    expect(changed).toBeGreaterThan(0);
+    expect(changed / before.length).toBeLessThan(0.15);
+    // The others keep their puzzles too, not just their place.
+    const kept = before.flatMap((l, i) => l.filter((x) => after[i].some((y) => y.id === x.id && y.seed === x.seed)));
+    expect(kept.length / before.flat().length).toBeGreaterThan(0.95);
+  });
+
+  it('leaves a new game out until its first daily day', () => {
+    const extra = { ...puzzle('sudoku'), id: 'brand-new', dailyFrom: '2027-02-01' };
+    const day = (d: string) => LEVELS.map((l) => generateDaily(d, l, [...PUZZLES, extra]));
+    for (let i = 0; i < 31; i++) {
+      const d = shiftDate('2027-01-01', i);
+      expect(day(d)).toEqual(LEVELS.map((l) => generateDaily(d, l, PUZZLES)));
+    }
+    const later = Array.from({ length: 28 }, (_, i) => day(shiftDate('2027-02-01', i))).flat(2);
+    expect(later.some((x) => x.id === 'brand-new')).toBe(true);
+  });
+
+  it('changes at 4 am, like the day streak', () => {
+    expect(dailyDate(new Date(2026, 10, 21, 0, 10).getTime())).toBe('2026-11-20');
+    expect(dailyDate(new Date(2026, 10, 21, 4, 1).getTime())).toBe('2026-11-21');
   });
 
   it('changes with the level and the date', () => {
@@ -56,6 +97,16 @@ describe('daily lists', () => {
     expect(getProfile().daily['2026-11-20'][1]![0]).toMatchObject({ o: 'solved', ms: 20_000, m: 1, tries: 3 });
   });
 
+  it('tells when a list was just completed, once', () => {
+    const date = '2026-11-20';
+    getDaily(date, 1, PUZZLES);
+    const solve = (i: number) => recordDaily(date, 1, i, 'solved', 1_000, 0);
+    expect([0, 1, 2, 3].map(solve)).toEqual([false, false, false, false]);
+    expect(recordDaily(date, 1, 4, 'failed', 1_000, 0)).toBe(false);
+    expect(solve(4)).toBe(true);
+    expect(solve(4)).toBe(false);
+  });
+
   it('counts daily solves in stats but never in auto-levelling', () => {
     for (let i = 0; i < 3; i++) record('a', { d: 1, o: 'solved', ms: 1_000, m: 0, dy: true }, 30_000);
     expect(stats('a').solved).toBe(3);
@@ -65,11 +116,6 @@ describe('daily lists', () => {
 
 describe('daily streaks', () => {
   beforeEach(() => resetProfile());
-
-  it('steps dates across month and year ends', () => {
-    expect(shiftDate('2026-12-31', 1)).toBe('2027-01-01');
-    expect(shiftDate('2026-03-01', -1)).toBe('2026-02-28');
-  });
 
   it('counts consecutive days with a completed list', () => {
     const today = '2026-11-20';
@@ -85,7 +131,8 @@ describe('daily streaks', () => {
     expect(dailyStreak(today)).toBe(3);
     solveAll(today, 1);
     expect(dailyStreak(today)).toBe(4);
-    expect(dailyStreak('2026-11-22')).toBe(0);
+    expect(dailyStreak('2026-11-22')).toBe(4); // one missed day is forgiven
+    expect(dailyStreak('2026-11-23')).toBe(0);
   });
 
   it('summarises lists, solves and the best streak per level', () => {

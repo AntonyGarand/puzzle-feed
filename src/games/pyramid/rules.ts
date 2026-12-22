@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/rng';
 import { deck, rank, type Card } from '../../kits/card/cards';
+import { dealInBand, winRate, type Band } from '../../kits/card/pick';
 
 /** Pyramid rules engine + DFS solver (pure; no DOM). */
 export interface PState {
@@ -326,17 +327,62 @@ function buildP(rng: Rng, maxPasses: number): PState | null {
 }
 
 /**
- * A deal that can certainly be won with `maxPasses`: the first of `tries` random deals the solver
- * proves (keeps the natural feel), else one built around a random winning line.
+ * A careless player: removes whatever it can as soon as it can, choosing at random, else draws. How often it wins
+ * says how forgiving a deal is; a single win proves the deal can be won.
  */
-export function genP(rng: Rng, maxPasses: number, tries: number, budget: number): PState {
-  for (let t = 0; t < tries; t++) {
+export function carelessP(s0: PState, maxPasses: number, rng: Rng): boolean {
+  const s: PState = { ...s0, pyr: s0.pyr.slice(), stock: s0.stock.slice(), waste: s0.waste.slice() };
+  for (let idle = 0; ;) {
+    if (clearedP(s)) return true;
+    const open: string[] = [];
+    for (let i = 0; i < 28; i++) if (exposed(s.pyr, i)) open.push('p' + i);
+    if (s.waste.length) open.push('w');
+    const pairs: [string, string][] = [];
+    let king: string | undefined;
+    open.forEach((a, k) => {
+      if (removeP(s, a, undefined, true)) king = a;
+      for (let j = k + 1; j < open.length; j++) if (removeP(s, a, open[j], true)) pairs.push([a, open[j]]);
+    });
+    if (king || pairs.length) {
+      const [a, b] = king ? [king] : rng.pick(pairs);
+      removeP(s, a, b);
+      idle = 0;
+    } else if (++idle > 60 || !drawP(s, maxPasses)) return false;
+  }
+}
+
+/** Positions the guide searches for a winning line. */
+export const GUIDE_BUDGET = 8000;
+
+/** Easy to Master: fewer passes through the stock (-1 = unlimited), and deals that forgive less and less. */
+export const P_LEVELS: readonly { passes: number; band: Band }[] = [
+  { passes: -1, band: [0.75, 1] },
+  { passes: 3, band: [0.5, 0.75] },
+  { passes: 2, band: [0.3, 0.5] },
+  { passes: 2, band: [0.12, 0.3] },
+  { passes: 1, band: [0, 0.12] },
+];
+
+/**
+ * A deal that can certainly be won with `maxPasses`, and that a careless player wins about as often as `band` says:
+ * a random deal it won at least once (keeps the natural feel), else one built around a winning line.
+ */
+export function genP(rng: Rng, maxPasses: number, band: Band): PState {
+  const n = 50;
+  const rate = (s: PState) => winRate(() => carelessP(s, maxPasses, rng), n, band);
+  /** The guide's own search finds the way out from the start, so it never has to guess. */
+  const guided = (s: PState) => solveP(s, maxPasses, GUIDE_BUDGET) === 'win';
+  for (let t = 0; t < 40; t++) {
     const s = dealP(deck(rng));
-    if (solveP(s, maxPasses, budget) === 'win') return s;
+    const r = rate(s);
+    if (r > 0 && r >= band[0] && r <= band[1] && guided(s)) return s;
   }
-  for (let t = 0; t < 500; t++) {
-    const s = buildP(rng, maxPasses);
-    if (s) return s;
-  }
-  return dealP(deck(rng)); // never reached in practice (see test/cards.test.ts)
+  const built = () => {
+    for (let t = 0; t < 500; t++) {
+      const s = buildP(rng, maxPasses);
+      if (s && guided(s)) return s;
+    }
+    return dealP(deck(rng)); // never reached in practice (see test/cards.test.ts)
+  };
+  return dealInBand(built, rate, band, 40);
 }

@@ -46,9 +46,18 @@ describe('rings rules', () => {
       const r = genRings(new Rng(seed), d);
       const k = r.dist[code(r.start)];
       expect(k).toBeGreaterThan(0);
-      expect(k).toBeGreaterThanOrEqual([7, 9, 13, 24, 42][d - 1] - 3);
+      expect(k).toBeGreaterThanOrEqual([4, 6, 10, 21, 39][d - 1]);
     }
   });
+});
+
+it('deals many different Easy boards', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = genRings(new Rng(seed), 1);
+    seen.add(`${r.start.join('')}>${r.goal.join('')}`);
+  }
+  expect(seen.size).toBeGreaterThan(40);
 });
 
 describe('rings guide', () => {

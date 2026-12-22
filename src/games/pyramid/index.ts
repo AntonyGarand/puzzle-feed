@@ -3,7 +3,23 @@ import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, restartBtn, shake, undoBtn } from '../../ui/dom';
 import { cardEl, elAt, label, leCard, pileEl, pilesEl, rank, rankLabel, slotEl, tableEl, topEl } from '../../kits/card/cards';
-import { cardAt, canRecycle, clearedP, deadP, drawP, exposed, genP, idx, removeP, searchP, solveP, type PAct, type PState } from './rules';
+import {
+  cardAt,
+  canRecycle,
+  clearedP,
+  deadP,
+  drawP,
+  exposed,
+  genP,
+  GUIDE_BUDGET,
+  idx,
+  P_LEVELS,
+  removeP,
+  searchP,
+  solveP,
+  type PAct,
+  type PState,
+} from './rules';
 import { bindTable, History } from '../../kits/card/table';
 
 const STEP = 0.7; // row step in card widths
@@ -21,6 +37,7 @@ export const pyramid: PuzzleDef = {
     return L('Pyramid', 'Pyramide');
   },
   category: 'cards',
+  genVersion: 2,
   get rules() {
     return L('Pair open cards that add to 13 (K alone). Clear the top.', 'Retirez des paires qui font 13 (R seul). Videz la pyramide.');
   },
@@ -65,9 +82,9 @@ export const pyramid: PuzzleDef = {
   par: (d) => byLevel(d, [90, 120, 150, 180, 210]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const passes = byLevel(d, [-1, 3, 2, 2, 1]); // -1 = unlimited
-    // Always winnable: a random deal the solver proves, else one built around a winning line.
-    let s = genP(rng, passes, byLevel(d, [10, 10, 16, 6, 30]), d === 5 ? 2000 : 5000);
+    // Always winnable, and harder to win without looking ahead at each level (see genP).
+    const { passes, band } = P_LEVELS[d - 1];
+    let s = genP(rng, passes, band);
     const init = structuredClone(s);
 
     const hist = new History<PState>(80);
@@ -279,7 +296,7 @@ export const pyramid: PuzzleDef = {
       const at = plan ? plan.keys.indexOf(k) : -1;
       if (plan && at >= 0) return plan.line[at];
       if (unsure.has(k)) return null;
-      const r = searchP(s, passes, 8000);
+      const r = searchP(s, passes, GUIDE_BUDGET);
       if (r.v !== 'win' || !r.line.length) {
         unsure.add(k);
         return null;

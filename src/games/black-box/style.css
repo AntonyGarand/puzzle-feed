@@ -31,23 +31,21 @@
     transform: scale(0.6);
   }
 }
-/* edge cells: flat round launchers with a small inward arrow */
+/* edge cells: flat round launchers with a solid arrowhead pointing in */
 [data-puzzle='black-box'] .bb .bb-port {
-  margin: 14%;
+  margin: 4%;
   border-radius: 50%;
-  border-style: dashed;
   box-shadow: none;
   background: transparent;
-  font-size: calc(var(--board) / var(--cols) * 0.36);
+  font-size: calc(var(--board) / var(--cols) * 0.42);
   font-weight: 800;
 }
 [data-puzzle='black-box'] .bb .bb-port:not(.hit, .refl, .pair)::after {
   content: '';
-  width: 0;
-  height: 0;
-  border: calc(var(--board) / var(--cols) * 0.09) solid transparent;
-  border-top-color: var(--muted);
-  border-bottom-width: 0;
+  width: 52%;
+  height: 46%;
+  background: var(--fg);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 [data-puzzle='black-box'] .bb .bb-port.s1::after {
   transform: rotate(90deg);
@@ -61,7 +59,6 @@
 [data-puzzle='black-box'] .bb .bb-port.hit,
 [data-puzzle='black-box'] .bb .bb-port.refl,
 [data-puzzle='black-box'] .bb .bb-port.pair {
-  border-style: solid;
   color: var(--on-tone);
   cursor: default;
   animation: bb-drop 0.15s ease-out;
