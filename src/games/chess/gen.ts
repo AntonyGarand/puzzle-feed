@@ -311,7 +311,7 @@ function mate2(rng: Rng, white: string[][], black: string[][], cap: { left: numb
  * How hard the key of a mate in 2 is to find, 0 to 5: checks and captures are the first moves anyone tries,
  * and a single forced reply gives the line away. Several replies that need different mates are the hardest.
  */
-export function subtlety(p: Puzzle): number {
+function subtlety(p: Puzzle): number {
   const b = Int8Array.from(p.board);
   const nb = apply(b, p.key);
   if (inCheck(nb, false)) return 0;
