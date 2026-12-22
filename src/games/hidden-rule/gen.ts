@@ -6,11 +6,15 @@ import { SHAPE_EN, SHAPE_EN_PL, SHAPE_FR, SHAPE_FR_PL } from '../../kits/shape/s
 /** A 3×3 specimen, row by row: -1 for an empty cell, else colour * 3 + shape. */
 export type Spec = number[];
 
+/** What a rule makes you look at: all the first hint gives away. */
+export type Topic = 'colour' | 'kind' | 'place' | 'count';
+
 /** A hidden rule: a predicate on specimens and its description as a clause ("there is at least one circle"). */
 interface Rule {
   /** Family: compound rules never join two rules of the same family. */
   fam: string;
   tier: number;
+  topics: Topic[];
   /** Bit mask of the colours (bits 0-3) and shapes (bits 4-6) the rule names. */
   about: number;
   test(sp: Spec): boolean;
@@ -23,6 +27,32 @@ const PAL = [0, 1, 2, 3];
 const COL_EN = ['orange', 'blue', 'green', 'yellow'];
 const COL_FR = ['orange', 'bleue', 'verte', 'jaune'];
 const COL_FR_PL = ['orange', 'bleues', 'vertes', 'jaunes'];
+
+/** Topics of each rule family. */
+const TOPICS: Record<string, Topic[]> = {
+  hasS: ['kind'],
+  hasC: ['colour'],
+  noC: ['colour'],
+  monoC: ['colour'],
+  monoS: ['kind'],
+  ctr: ['place'],
+  edge: ['place'],
+  corner: ['place'],
+  rows: ['place'],
+  colsF: ['place'],
+  mirror: ['place'],
+  topC: ['colour', 'place'],
+  botC: ['colour', 'place'],
+  touch: ['colour', 'place'],
+  exC: ['colour', 'count'],
+  moreC: ['colour', 'count'],
+  dist: ['colour', 'count'],
+  exS: ['kind', 'count'],
+  moreS: ['kind', 'count'],
+  tot: ['count'],
+  par: ['count'],
+  cIsS: ['colour', 'kind'],
+};
 
 /** English indefinite article + word. */
 const an = (w: string) => `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}`;
@@ -45,7 +75,8 @@ function library(K: number, S: number, cols: number[]): Rule[] {
   const sEn = (k: number, pl: boolean) => (pl ? SHAPE_EN_PL : SHAPE_EN)[k];
   const sFr = (k: number, pl: boolean) => (pl ? SHAPE_FR_PL : SHAPE_FR)[k];
   const out: Rule[] = [];
-  const add = (fam: string, tier: number, test: Rule['test'], say: Rule['say'], about = 0) => out.push({ fam, tier, about, test, say });
+  const add = (fam: string, tier: number, test: Rule['test'], say: Rule['say'], about = 0) =>
+    out.push({ fam, tier, topics: TOPICS[fam], about, test, say });
   const C = [...Array(K).keys()],
     Sh = [...Array(S).keys()];
 
@@ -66,11 +97,25 @@ function library(K: number, S: number, cols: number[]): Rule[] {
       () => L(`there is no ${cEn(c)} shape`, `il n’y a aucune forme ${cFr(c, false)}`),
       1 << c,
     );
+  for (const c of C)
+    add(
+      'hasC',
+      1,
+      (sp) => count(sp, (v) => colOf(v) === c) > 0,
+      () => L(`there is at least one ${cEn(c)} shape`, `il y a au moins une forme ${cFr(c, false)}`),
+      1 << c,
+    );
   add(
     'ctr',
     1,
     (sp) => sp[4] >= 0,
     () => L('the centre cell is filled', 'la case du centre est occupée'),
+  );
+  add(
+    'ctr',
+    1,
+    (sp) => sp[4] < 0,
+    () => L('the centre cell is empty', 'la case du centre est vide'),
   );
   add(
     'monoC',
@@ -98,12 +143,27 @@ function library(K: number, S: number, cols: number[]): Rule[] {
     (sp) => [0, 2, 6, 8].every((i) => sp[i] < 0),
     () => L('all four corners are empty', 'les quatre coins sont vides'),
   );
-  add(
-    'bot',
-    1,
-    (sp) => [6, 7, 8].every((i) => sp[i] < 0),
-    () => L('the bottom row is empty', 'la rangée du bas est vide'),
-  );
+  for (const c of C)
+    add(
+      'botC',
+      1,
+      (sp) => [6, 7, 8].some((i) => sp[i] >= 0 && colOf(sp[i]) === c),
+      () => L(`the bottom row has ${an(cEn(c))} shape`, `la rangée du bas a une forme ${cFr(c, false)}`),
+      1 << c,
+    );
+  const edges: [number[], string, string][] = [
+    [[0, 1, 2], 'the top row', 'la rangée du haut'],
+    [[6, 7, 8], 'the bottom row', 'la rangée du bas'],
+    [[0, 3, 6], 'the left column', 'la colonne de gauche'],
+    [[2, 5, 8], 'the right column', 'la colonne de droite'],
+  ];
+  for (const [cells, en, fr] of edges)
+    add(
+      'edge',
+      1,
+      (sp) => cells.every((i) => sp[i] < 0),
+      () => L(`${en} is empty`, `${fr} est vide`),
+    );
 
   // Tier 2: counting, comparing, layout.
   for (const c of C)
@@ -238,7 +298,14 @@ function combine(a: Rule, b: Rule, op: Op): Rule {
     if (op === 'or') return L(`${x}, or ${y} (or both)`, `${x}, ou ${y} (ou les deux)`);
     return L(`${x}, but not if ${y}`, `${x}, mais pas ${y.startsWith('il ') ? `s’${y}` : `si ${y}`}`);
   };
-  return { fam: `${a.fam}+${b.fam}`, tier: Math.max(a.tier, b.tier) + 1, about: a.about | b.about, test, say };
+  return {
+    fam: `${a.fam}+${b.fam}`,
+    tier: Math.max(a.tier, b.tier) + 1,
+    topics: [...new Set([...a.topics, ...b.topics])],
+    about: a.about | b.about,
+    test,
+    say,
+  };
 }
 
 function randSpec(rng: Rng, K: number, S: number): Spec {
@@ -308,6 +375,9 @@ function pool(rng: Rng, K: number, S: number, size: number): Spec[] {
 
 const hamming = (a: Spec, b: Spec) => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
 
+/** Patterns to sort at each level. */
+const TESTS = [5, 6, 6, 7, 7] as const;
+
 export interface HiddenRule {
   /** Palette index of each local colour. */
   cols: number[];
@@ -332,7 +402,7 @@ export function genHiddenRule(rng: Rng, d: Difficulty): HiddenRule {
     [4, 4],
     [3, 4],
   ]);
-  const nT = byLevel(d, [4, 5, 6, 6, 7]);
+  const nT = byLevel(d, TESTS);
   const cols = rng.shuffle([...PAL]).slice(0, K);
   const lib = library(K, S, cols);
   const P = pool(rng, K, S, 360);
@@ -428,16 +498,13 @@ export function genHiddenRule(rng: Rng, d: Difficulty): HiddenRule {
   }
   if (!best) return fallback(rng, d);
 
-  // Tests: balanced, near-misses of the examples, agreed on by every rule the evidence so far allows.
+  // Tests: near-misses of the examples, agreed on by every rule the evidence so far allows. Two or more of
+  // each kind, in no fixed share, so one answer for all of them always loses.
   const { t, pos, neg } = best;
   let alive = best.alive;
   const used = new Set([...pos, ...neg]);
-  const half = nT / 2;
-  const wants = rng.shuffle([
-    ...Array<boolean>(Math.floor(half)).fill(true),
-    ...Array<boolean>(Math.ceil(half) - Math.floor(half)).fill(rng.chance(0.5)),
-    ...Array<boolean>(Math.floor(half)).fill(false),
-  ]);
+  const yes = rng.int(2, nT - 2);
+  const wants = rng.shuffle(Array.from({ length: nT }, (_, i) => i < yes));
   const tests: number[] = [];
   for (const want of wants) {
     let pick = -1,
@@ -475,7 +542,7 @@ function fallback(rng: Rng, d: Difficulty): HiddenRule {
       if (filled(sp) >= 2) return sp;
     }
   };
-  const nT = byLevel(d, [4, 5, 6, 6, 7]);
+  const nT = byLevel(d, TESTS);
   return {
     cols,
     rule,
