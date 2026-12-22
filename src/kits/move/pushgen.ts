@@ -8,8 +8,12 @@ export interface Room {
   targets: number[];
   boxes: number[];
   player: number;
-  /** Minimum pushes (verified by BFS), or -1 if the solver ran out of budget. */
+  /** Pushes in the shortest solution. */
   pushes: number;
+  /** That solution: which crate (index in `boxes`) is pushed which way. */
+  sol: { crate: number; dir: number }[];
+  /** Pushes each crate takes in it. */
+  per: number[];
 }
 
 /** Neighbour of cell i in direction d (0 up, 1 right, 2 down, 3 left), or -1 off the grid. */
@@ -76,80 +80,6 @@ export function stuckCrates(
   return [...out];
 }
 
-/** Push-optimal BFS. Returns min pushes, or -1 when unsolvable or out of node/time budget. */
-function solvePushes(
-  w: number,
-  h: number,
-  floor: boolean[],
-  targets: number[],
-  boxes: number[],
-  player: number,
-  cap = 20000,
-  work: { left: number } = { left: Infinity },
-): number {
-  const nb = stepper(w, h);
-  const n = w * h;
-  const live = liveCells(w, h, floor, targets);
-  const tset = new Set(targets);
-  const isGoal = (bs: number[]) => bs.every((b) => tset.has(b));
-  const occ = new Uint8Array(n);
-  const cur = new Uint8Array(n);
-  const tmp = new Uint8Array(n);
-  const q = new Int32Array(n);
-  const reach = (bs: number[], p: number, out: Uint8Array) => {
-    occ.fill(0);
-    out.fill(0);
-    for (const b of bs) occ[b] = 1;
-    let len = 0;
-    q[len++] = p;
-    out[p] = 1;
-    let min = p;
-    for (let k = 0; k < len; k++) {
-      const x = q[k];
-      if (x < min) min = x;
-      for (let d = 0; d < 4; d++) {
-        const y = nb(x, d);
-        if (y < 0 || !floor[y] || occ[y] || out[y]) continue;
-        out[y] = 1;
-        q[len++] = y;
-      }
-    }
-    return min;
-  };
-  if (isGoal(boxes)) return 0;
-  if (boxes.some((b) => !live[b])) return -1;
-  const start = boxes.toSorted((a, b) => a - b);
-  const seen = new Set<string>();
-  let frontier: { bs: number[]; p: number }[] = [{ bs: start, p: player }];
-  seen.add(`${start.join(',')}|${reach(start, player, tmp)}`);
-  for (let depth = 1; frontier.length; depth++) {
-    const next: typeof frontier = [];
-    for (const { bs, p } of frontier) {
-      if (--work.left < 0) return -1;
-      reach(bs, p, cur);
-      for (let k = 0; k < bs.length; k++) {
-        const b = bs[k];
-        for (let d = 0; d < 4; d++) {
-          const from = nb(b, (d + 2) % 4);
-          const to = nb(b, d);
-          if (from < 0 || to < 0 || !cur[from] || !floor[to] || bs.includes(to) || !live[to]) continue;
-          const nbs = bs.slice();
-          nbs[k] = to;
-          nbs.sort((x, y) => x - y);
-          if (isGoal(nbs)) return depth;
-          const key = `${nbs.join(',')}|${reach(nbs, b, tmp)}`;
-          if (seen.has(key)) continue;
-          if (seen.size >= cap) return -1;
-          seen.add(key);
-          next.push({ bs: nbs, p: b });
-        }
-      }
-    }
-    frontier = next;
-  }
-  return -1;
-}
-
 /** Random walls (probability `wallP`), keeping only the largest connected floor area. */
 export function makeFloor(w: number, h: number, rng: Rng, wallP: number) {
   const nb = stepper(w, h);
@@ -196,72 +126,158 @@ export function dist(w: number, h: number, floor: boolean[], from: number) {
   return dd;
 }
 
-/**
- * Reverse play: start solved, walk the player around pulling boxes. Every pull sequence reversed is a
- * valid push solution, so the result is always solvable. Among several walks we keep the hardest.
- * Budgets are deterministic (solver states / attempts), so a resumed puzzle regenerates identically.
- */
-export function generateRoom(rng: Rng, w: number, h: number, nBoxes: number, minPush: number, budget = 20000, maxAttempts = 300): Room {
-  const work = { left: budget };
-  const nb = stepper(w, h);
-  let best: Room | null = null;
-  let bestScore = -Infinity;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    if (work.left <= 0) break;
-    const floor = makeFloor(w, h, rng, 0.17 + rng.next() * 0.15);
-    const cells = floor.map((f, i) => (f ? i : -1)).filter((i) => i >= 0);
-    if (cells.length < nBoxes * 3 + 8) continue;
-    const deg = (i: number) =>
-      [0, 1, 2, 3].filter((d) => {
-        const y = nb(i, d);
-        return y >= 0 && floor[y];
-      }).length;
-    const ok = cells.filter((i) => deg(i) >= 2);
-    if (ok.length < nBoxes + 1) continue;
-    const targets = rng.shuffle(ok.slice()).slice(0, nBoxes);
-    const tdist = targets.map((t) => dist(w, h, floor, t));
-    const boxes = targets.slice();
-    let player = rng.pick(cells.filter((i) => !boxes.includes(i)));
-    const steps = 150 + nBoxes * 120;
-    let lastDir = -1;
-    // Track the walk state whose boxes sit farthest (by floor distance) from the targets.
-    let snap = { boxes: boxes.slice(), player, far: -1 };
-    for (let s = 0; s < steps; s++) {
-      const d = lastDir >= 0 && rng.chance(0.5) ? lastDir : rng.int(0, 3);
-      const nx = nb(player, d);
-      if (nx < 0 || !floor[nx] || boxes.includes(nx)) continue;
-      const behind = nb(player, (d + 2) % 4);
-      const bi = behind >= 0 ? boxes.indexOf(behind) : -1;
-      const pulled = bi >= 0 && rng.chance(0.85);
-      if (pulled) boxes[bi] = player;
-      player = nx;
-      lastDir = d;
-      if (pulled) {
-        let far = 0;
-        for (const b of boxes) far += Math.min(...tdist.map((t) => t[b]));
-        if (boxes.some((b) => targets.includes(b))) far -= 2;
-        if (far > snap.far) snap = { boxes: boxes.slice(), player, far };
+export interface RoomOpts {
+  w: number;
+  h: number;
+  boxes: number;
+  /** Wanted pushes in the shortest solution. */
+  lo: number;
+  hi: number;
+  /** Most pushes any one crate may take. */
+  maxEach?: number;
+  /** Positions explored in all (a deterministic budget: a resumed puzzle regenerates identically). */
+  budget: number;
+}
+
+/** `dir`: the push that leads on to state `from`, one push closer to solved. */
+type PullState = { bs: number[]; p: number; from: number; dir: number };
+
+/** Positions reachable by pulling, layer by layer: layer k holds every position exactly k pushes from solved. */
+function pullLayers(w: number, h: number, floor: boolean[], targets: number[], depth: number, work: { left: number }) {
+  const step = stepper(w, h);
+  const N = w * h;
+  const nb = new Int8Array(N * 4);
+  for (let i = 0; i < N; i++)
+    for (let d = 0; d < 4; d++) {
+      const y = step(i, d);
+      nb[i * 4 + d] = y >= 0 && floor[y] ? y : -1;
+    }
+  const occ = new Uint8Array(N);
+  const mark = new Int32Array(N);
+  const queue = new Int32Array(N);
+  let stamp = 0;
+  /** Marks the cells the player can walk to and returns the lowest one (names the area). */
+  const reach = (p: number) => {
+    stamp++;
+    let len = 1,
+      min = p;
+    queue[0] = p;
+    mark[p] = stamp;
+    for (let k = 0; k < len; k++)
+      for (let e = queue[k] * 4, end = e + 4; e < end; e++) {
+        const y = nb[e];
+        if (y < 0 || occ[y] || mark[y] === stamp) continue;
+        mark[y] = stamp;
+        if (y < min) min = y;
+        queue[len++] = y;
       }
+    return min;
+  };
+  const states: PullState[] = [];
+  const seen = new Set<number>();
+  // Cells < 64 and at most 4 crates: 30 bits.
+  const add = (bs: number[], p: number, from: number, dir: number) => {
+    const area = reach(p);
+    let key = area;
+    const sorted = bs.length > 1 ? bs.slice().sort((a, b) => a - b) : bs;
+    for (const b of sorted) key = key * 64 + b;
+    if (seen.has(key)) return;
+    seen.add(key);
+    states.push({ bs, p, from, dir });
+  };
+  for (const t of targets) occ[t] = 1;
+  floor.forEach((f, i) => f && !occ[i] && add(targets, i, -1, -1));
+  for (const t of targets) occ[t] = 0;
+  const layers = [0];
+  for (let k = 0; layers.length <= depth && k < states.length;) {
+    const end = states.length;
+    layers.push(end);
+    for (; k < end; k++) {
+      if (--work.left < 0) return { states, layers }; // the last layer is cut short, but still exact
+      const { bs, p } = states[k];
+      for (const b of bs) occ[b] = 1;
+      reach(p);
+      const pulls: [number, number, number, number][] = [];
+      bs.forEach((b, j) => {
+        for (let d = 0; d < 4; d++) {
+          // forwards, the player at `back` pushed the crate from `x` to `b`
+          const x = nb[b * 4 + ((d + 2) % 4)];
+          const back = x < 0 ? -1 : nb[x * 4 + ((d + 2) % 4)];
+          if (back >= 0 && mark[x] === stamp && !occ[back]) pulls.push([j, x, back, d]);
+        }
+      });
+      for (const [j, x, back, d] of pulls) {
+        occ[bs[j]] = 0;
+        occ[x] = 1;
+        const next = bs.slice();
+        next[j] = x;
+        add(next, back, k, d);
+        occ[x] = 0;
+        occ[bs[j]] = 1;
+      }
+      for (const b of bs) occ[b] = 0;
     }
-    if (snap.far < 0) continue;
-    const bs = snap.boxes;
-    const onTarget = bs.filter((b) => targets.includes(b)).length;
-    if (onTarget === nBoxes) continue;
-    // Exact push count for small puzzles; with 3+ boxes the summed box-to-target distance (a lower
-    // bound on pushes) is used instead, which keeps generation fast.
-    const exact = nBoxes <= 2;
-    const pushes = exact ? solvePushes(w, h, floor, targets, bs, snap.player, 15000, work) : -1;
-    if (pushes === 0) continue;
-    const score = (pushes > 0 ? pushes : snap.far) - onTarget * 3;
-    if (score > bestScore) {
-      bestScore = score;
-      best = { w, h, floor, targets, boxes: bs.slice(), player: snap.player, pushes };
+  }
+  return { states, layers };
+}
+
+/**
+ * A room whose shortest solution takes `lo` to `hi` pushes (the longest one found otherwise). Random
+ * walls and targets, then an exhaustive search backwards from solved: every position it finds is
+ * solvable, and its number of pushes is exact. Of a few positions that far out, keep the one that
+ * switches crates and directions most.
+ */
+export function generateRoom(rng: Rng, o: RoomOpts): Room {
+  const { w, h } = o;
+  const nb = stepper(w, h);
+  const work = { left: o.budget };
+  let best: Room | null = null;
+  for (let attempt = 0; attempt < 300 && work.left > 0; attempt++) {
+    const floor = makeFloor(w, h, rng, (o.boxes > 3 ? 0.28 : 0.17) + rng.next() * 0.15);
+    const cells = floor.flatMap((f, i) => (f ? [i] : []));
+    if (cells.length < o.boxes * 3 + 8) continue;
+    const ok = cells.filter((i) => [0, 1, 2, 3].filter((d) => floor[nb(i, d)]).length >= 2);
+    if (ok.length < o.boxes + 1) continue;
+    const targets = rng.shuffle(ok).slice(0, o.boxes);
+    // An open room has far too many positions: give up on it early and try another.
+    const share = { left: Math.min(work.left, o.budget / 3) };
+    work.left -= share.left;
+    const { states, layers } = pullLayers(w, h, floor, targets, rng.int(o.lo, o.hi), share);
+    work.left += Math.max(0, share.left);
+    // Deepest layer with every crate off its target.
+    for (let k = layers.length - 1; k > (best?.pushes ?? 0); k--) {
+      const from = layers[k],
+        to = layers[k + 1] ?? states.length;
+      let room: Room | null = null,
+        most = -1;
+      if (to === from) continue;
+      for (let t = 0; t < 30; t++) {
+        const st = states[rng.int(from, to - 1)];
+        if (st.bs.some((b) => targets.includes(b))) continue;
+        const sol: Room['sol'] = [];
+        const per = st.bs.map(() => 0);
+        let turns = 0;
+        for (let x = st; x.from >= 0; x = states[x.from]) {
+          const next = states[x.from].bs;
+          const crate = x.bs.findIndex((b, i) => b !== next[i]);
+          const prev = sol.at(-1);
+          if (prev?.crate !== crate || prev.dir !== x.dir) turns++;
+          sol.push({ crate, dir: x.dir });
+          per[crate]++;
+        }
+        if (turns <= most || (o.maxEach && per.some((v) => v > o.maxEach!))) continue;
+        most = turns;
+        room = { w, h, floor, targets, boxes: st.bs, player: st.p, pushes: k, sol, per };
+      }
+      if (!room) continue;
+      best = room;
+      break;
     }
-    if (score >= minPush && onTarget === 0) break;
+    if (best && best.pushes >= o.lo) break;
   }
   if (best) return best;
   // Fallback (practically unreachable): one box two steps from its target in an open room.
   const floor = new Array<boolean>(w * h).fill(true);
   const t = w + 1;
-  return { w, h, floor, targets: [t], boxes: [t + 1], player: t + 2, pushes: 1 };
+  return { w, h, floor, targets: [t], boxes: [t + 1], player: t + 2, pushes: 1, sol: [{ crate: 0, dir: 3 }], per: [1] };
 }

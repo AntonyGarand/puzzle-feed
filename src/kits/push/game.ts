@@ -4,6 +4,7 @@ import { board, dpad, h, restartBtn, s, shake, undoBtn } from '../../ui/dom';
 import { anim, type Dir, keyDir } from '../move/kit';
 import { type Board, caught, front, frozen, isGoal, type Moved, nbr, type Rules, solve, type St, stateKey, step } from './engine';
 import type { Level } from './gen';
+import { planPushes } from './plan';
 import './pushkit.css';
 
 const LETTERS = 'urdl';
@@ -264,12 +265,54 @@ export function playPush(ctx: PuzzleCtx, lv: Level, R: Rules, kind: Kind): Puzzl
   /** Guide: follow a fewest-moves solution; walking into position and pushing are separate steps. */
   /** Solver result for the current position, kept until the position changes (check() then hint()). */
   let memo: { key: string; sol: number[] | null; capped: boolean } | null = null;
+  /** Turns pushes into single steps from `st`, walking the shortest way behind each crate. */
+  const steps = (st: St, pushes: { box: number; dir: number }[]): number[] => {
+    const out: number[] = [];
+    const b = st.b.slice();
+    let p = st.p;
+    for (const { box, dir } of pushes) {
+      const behind = nb(box, (dir + 2) % 4);
+      const via = new Map<number, number>([[p, -1]]);
+      const q = [p];
+      for (let k = 0; k < q.length && !via.has(behind); k++)
+        for (let d = 0; d < 4; d++) {
+          const y = nb(q[k], d);
+          if (y < 0 || !floor[y] || b.includes(y) || via.has(y)) continue;
+          via.set(y, d);
+          q.push(y);
+        }
+      const walk: number[] = [];
+      for (let x = behind; x !== p; x = nb(x, (via.get(x)! + 2) % 4)) walk.unshift(via.get(x)!);
+      out.push(...walk, dir);
+      b[b.indexOf(box)] = nb(box, dir);
+      p = box;
+    }
+    return out;
+  };
+  /** The generator's own solution, for the starting board. */
+  const opening = () => {
+    const b = start.b.slice();
+    return steps(
+      start,
+      lv.sol!.map(({ crate, dir }) => {
+        const box = b[crate];
+        b[crate] = nb(box, dir);
+        return { box, dir };
+      }),
+    );
+  };
   const solveHere = () => {
     const st = cur();
     const key = `${stateKey(st)}:${st.t}`;
     if (memo?.key !== key) {
-      const info = { capped: false };
-      memo = { key, sol: solve(B, R, st, 400000, info), capped: info.capped };
+      if (!R.ice && !R.every) {
+        const plan = planPushes(B, nb, st.b, st.c, st.p, 60000);
+        memo = { key, sol: plan.sol && steps(st, plan.sol), capped: plan.capped };
+      } else {
+        const info = { capped: false };
+        memo = { key, sol: solve(B, R, st, 400000, info), capped: info.capped };
+      }
+      if (memo.capped && lv.sol && key === `${stateKey(start)}:0`) memo.sol = opening();
     }
     return memo;
   };
@@ -306,7 +349,15 @@ export function playPush(ctx: PuzzleCtx, lv: Level, R: Rules, kind: Kind): Puzzl
         [st.b[k]],
       );
     const r = solveHere();
-    if (!r.sol && !r.capped)
+    if (!r.sol && r.capped)
+      return stuckHint(
+        L(
+          'I can’t find a way to finish from here, and there may be none. Undo a move or two.',
+          'Je ne trouve pas de façon de finir d’ici, et il n’y en a peut-être pas. Annulez un pas ou deux.',
+        ),
+        st.b.filter((b) => !tset.has(b)),
+      );
+    if (!r.sol)
       return stuckHint(
         L(
           'No way to finish from here: the crates are boxed in. Undo a move or two.',

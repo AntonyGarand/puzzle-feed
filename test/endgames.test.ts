@@ -7,7 +7,7 @@ import { outOfReach } from '../src/games/flood/rules';
 import { pairs } from '../src/games/pairs/index';
 import { genGems, ROCK, slide, solveGems } from '../src/games/gems/gen';
 import { stranded } from '../src/games/collapse/gen';
-import { solvePush } from '../src/games/push/hint';
+import { planPush } from '../src/games/push/hint';
 import { generateRoom, stepper, stuckCrates } from '../src/kits/move/pushgen';
 import { target } from '../src/games/target/index';
 import { tower } from '../src/games/tower/index';
@@ -55,24 +55,29 @@ describe('push', () => {
   });
 
   it('never flags a crate on a generated room or along its solution', () => {
-    const cfg: [number, number, number, number][] = [
-      [6, 6, 1, 5],
-      [7, 6, 2, 9],
-      [7, 7, 3, 12],
+    let short = 0;
+    const cfg: [number, number, number, number, number][] = [
+      [6, 6, 1, 5, 7],
+      [7, 6, 2, 9, 12],
+      [7, 7, 3, 13, 16],
+      [8, 8, 4, 22, 26],
     ];
-    for (const [w, h, nb, minPush] of cfg)
+    for (const [w, h, nb, lo, hi] of cfg)
       for (let seed = 1; seed <= 8; seed++) {
-        const r = generateRoom(new Rng(seed), w, h, nb, minPush, 20000, 150);
-        const sol = solvePush(w, h, r.floor, r.targets, r.boxes, r.player)!;
-        expect(sol).not.toBeNull();
+        const r = generateRoom(new Rng(seed), { w, h, boxes: nb, lo, hi, budget: 45000 });
+        const { sol } = planPush(w, h, r.floor, r.targets, r.boxes, r.player);
+        // the generator's push count is exact, and nearly always in the wanted range
+        expect(sol).toHaveLength(r.pushes);
+        if (r.pushes < lo) short++;
         const step = stepper(w, h);
         const boxes = r.boxes.slice();
         expect(stuckCrates(w, h, r.floor, r.targets, boxes)).toEqual([]);
-        for (const { box, dir } of sol) {
+        for (const { box, dir } of sol!) {
           boxes[boxes.indexOf(box)] = step(box, dir);
           expect(stuckCrates(w, h, r.floor, r.targets, boxes)).toEqual([]);
         }
       }
+    expect(short).toBeLessThanOrEqual(1);
   });
 });
 
