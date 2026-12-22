@@ -1,8 +1,8 @@
 import { L, P, wordLocale } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { btn, h, shake } from '../../ui/dom';
-import { answers, commonOfLength, isWord, letterKey } from '../../kits/word/lexicon';
-import { ANAGRAMS, anagramKey, WORDS } from '../../kits/word/words';
+import { anagramsOf, answers, commonOfLength, dictReady, isPresentable, letterKey, whenDict } from '../../kits/word/lexicon';
+import { WORDS } from '../../kits/word/words';
 import './style.css';
 
 export const anagram: PuzzleDef = {
@@ -15,13 +15,14 @@ export const anagram: PuzzleDef = {
     return L('Unscramble the word. Tap the letters or type.', 'Remettez les lettres dans l’ordre. Touchez ou tapez.');
   },
   localized: true,
+  genVersion: 2,
   help: () => ({
     goal: L('Rearrange the scrambled letters to spell a word.', 'Replacez les lettres mélangées dans le bon ordre pour former un mot.'),
     steps: [
       L('The word gets longer with the level: from 4 letters up to 8.', 'Le mot s’allonge avec le niveau : de 4 à 8 lettres.'),
       L(
-        'Tap the tiles in order to fill the slots. The word is checked as soon as every slot is full.',
-        'Touchez les tuiles dans l’ordre pour remplir les cases. Le mot est vérifié dès que toutes les cases sont pleines.',
+        'Tap the tiles in order to fill the slots. The word is checked as soon as every slot is full, and any word with these letters counts.',
+        'Touchez les tuiles dans l’ordre pour remplir les cases. Le mot est vérifié dès que toutes les cases sont pleines, et tout mot formé de ces lettres compte.',
       ),
       L(
         'Tap a filled slot to take back that letter and the ones after it.',
@@ -49,19 +50,21 @@ export const anagram: PuzzleDef = {
     const { root, rng, difficulty: d } = ctx;
     const len = byLevel(d, [4, 5, 6, 7, 8]);
     const fr = wordLocale() === 'fr';
-    const word = rng.pick(fr ? answers(len) : WORDS[len]);
-    const key = anagramKey(word);
-    // French: any common word with the same letters (and, once loaded, any dictionary word) also counts.
-    const valid = fr ? new Set(commonOfLength(len).filter((w) => anagramKey(w) === key)) : ANAGRAMS.get(key)!;
-    const accepts = (g: string) => valid.has(g) || (fr && isWord(g) === true);
+    const word = rng.pick(fr ? answers(len) : WORDS[len].filter(isPresentable));
+    // Any word with the same letters counts, not just the one picked. The bundled common words are known from the
+    // start; the rest of the dictionary joins them once it has loaded.
+    let valid = anagramsOf(word);
+    if (!dictReady()) whenDict(() => (valid = anagramsOf(word)));
+    const common = commonOfLength(len);
     let letters = [...word];
     do rng.shuffle(letters);
-    while (valid.has(letters.join('')));
+    while (common.includes(letters.join('')));
 
     // picked[k] = index into `letters`
     let picked: number[] = [];
     const slots = h('div', { class: 'slots', style: `--len:${len}` });
-    const tiles = h('div', { class: 'slots tiles', style: `--len:${len}` });
+    // Long words get their tiles on two rows, so the letters stay big.
+    const tiles = h('div', { class: 'slots tiles', style: `--len:${len > 5 ? Math.ceil(len / 2) : len}` });
 
     const render = () => {
       slots.replaceChildren(
@@ -83,8 +86,14 @@ export const anagram: PuzzleDef = {
     const check = () => {
       if (picked.length < len) return;
       const guess = picked.map((i) => letters[i]).join('');
-      if (accepts(guess)) ctx.solved();
-      else {
+      if (valid.includes(guess)) ctx.solved();
+      else if (!dictReady()) {
+        // Perhaps a rarer word: judge it when the dictionary is there, unless the letters were taken back.
+        ctx.status(L('loading words…', 'chargement des mots…'));
+        whenDict(() => {
+          if (picked.map((i) => letters[i]).join('') === guess) check();
+        });
+      } else {
         ctx.mistake();
         shake(slots);
         setTimeout(() => {
@@ -159,9 +168,9 @@ export const anagram: PuzzleDef = {
     /** A start no word begins with: take back from the first letter that leaves the word list. */
     const wrongStart = (): Hint | null => {
       const pre = picked.map((i) => letters[i]).join('');
-      if (!pre || [...valid].some((w) => w.startsWith(pre))) return null;
+      if (!pre || valid.some((w) => w.startsWith(pre))) return null;
       let k = 0;
-      while (k < pre.length && [...valid].some((w) => w.startsWith(pre.slice(0, k + 1)))) k++;
+      while (k < pre.length && valid.some((w) => w.startsWith(pre.slice(0, k + 1)))) k++;
       return {
         kind: 'fix',
         text:
@@ -185,7 +194,7 @@ export const anagram: PuzzleDef = {
       const wrong = wrongStart();
       if (wrong) return wrong;
       if (pre.length === len) return null; // solved
-      const target = word.startsWith(pre) ? word : [...valid].find((w) => w.startsWith(pre))!;
+      const target = word.startsWith(pre) ? word : valid.find((w) => w.startsWith(pre))!;
       const rest = target.slice(pre.length);
       const one = (s: string, text: string, why: Element[] = []): Hint | null => {
         const ix = tilesFor(s);

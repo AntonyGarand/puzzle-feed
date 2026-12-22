@@ -1,6 +1,6 @@
 import { wordLocale, type Locale } from '../../core/i18n';
 import type { Rng } from '../../core/rng';
-import { commonSet } from './lexicon';
+import { commonSet, isPresentable } from './lexicon';
 
 interface Node {
   k: Map<string, Node>;
@@ -13,7 +13,7 @@ function root(): Node {
   const trie: Node = { k: new Map() };
   tries[wordLocale()] = trie;
   for (const w of commonSet()) {
-    if (w.length < 3) continue;
+    if (w.length < 3 || !isPresentable(w)) continue; // a grim word still scores, as a bonus
     let n = trie;
     for (const ch of w) {
       let nx = n.k.get(ch);
@@ -45,7 +45,7 @@ export const adjacent = (n: number, a: number, b: number) =>
 /** Points for a word: longer words are worth more. */
 export const points = (len: number) => (len <= 3 ? 1 : len === 4 ? 2 : len === 5 ? 3 : len === 6 ? 5 : len === 7 ? 7 : 10);
 
-/** All common words (≥ minLen) traceable in the grid. */
+/** All common, presentable words (≥ minLen) traceable in the grid. */
 function solve(letters: string[], n: number, minLen: number): Set<string> {
   const found = new Set<string>();
   const used = new Array<boolean>(letters.length).fill(false);

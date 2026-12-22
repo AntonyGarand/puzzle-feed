@@ -8,7 +8,7 @@
 import { wordLocale, type Locale } from '../../core/i18n';
 import { WORDS } from './words';
 import { COMMON_RAW } from './common';
-import { ANSWERS_FR, OTHER_FR } from './common-fr';
+import { ANSWERS_FR, OTHER_FR, SENSITIVE_FR } from './common-fr';
 
 /** Lowercase and strip diacritics: "Œuvre" → "oeuvre", "Ç" → "c". */
 export const fold = (s: string) =>
@@ -28,19 +28,36 @@ export function letterKey(key: string): string | null {
 
 const split = (raw: string) => raw.split(/\s+/).filter(Boolean);
 
-/** Words that are valid but shouldn't be picked as answers / shown as targets (English; French is pre-filtered). */
-const NOT_ANSWERS = new Set(
-  `abort abortion alcohol ass beer bloody bomb bombs booze bra butt cancer corpse crap crime damn dead deadly death devil die died dies
-drug drugs drunk evil gay gun guns hell kill killed killer kills lesbian murder naked nazi nude penis pee poop racism racist rape sex
-sexual sexy sin slave slaves suicide sexism terror toilet urine victim violent virgin war wars weapon whisky wine condom fat ugly stupid
-idiot dumb fool hate drown poison prison shot shoot stab grave tomb coffin bury bully porn pot puke vomit corpse thug thief rob bomb cop
-jew god pray lord church bible islam pope arab sue gin rum`.split(/\s+/),
+/**
+ * Valid words the game never picks as an answer nor shows by itself: grim, violent, sexual, drugs, insults, religion
+ * (English; the French list is SENSITIVE_FR, from build-dict-fr.mjs). Their regular forms are covered too.
+ */
+const SENSITIVE = new Set(
+  `abort abortion abuse addict agony alcohol arab ass assault beaten beer bible bigot bloody bomb booze boob bra bully bullet buried buries
+bury bust butt cancer church coffin condom cop corpse crap crime criminal cum damn dead deadly death demise demon devil diabetes die died dies
+disease drown drug drunk dumb dying erotic evil famine fat fatal flesh fool gay gin god grave grief gun harass hate hatred hell heroin homeless
+idiot injure injury insane islam jew kidnap kill killer knife lesbian lethal liquor lord lust mangle molest moron murder naked nazi nude oral
+orgy pee penis plague poison poop pope porn pot pray prison prisoner puke purge rabid racial racism racist rape rob rum scum sex sexism sexist
+sexual sexy shoot shot sin sinful skull slave slaves slay smoker sordid stab stupid sue suicide terror thief thieve thug tobacco toilet tomb
+torture ugly urine victim violence violent virgin vomit war weapon whisky wine`.split(/\s+/),
 );
+
+/** Words the form check below would take for a form of one above. */
+const HARMLESS = new Set(['butter', 'butters', 'coped', 'copes', 'coping', 'copper', 'peer', 'peers']);
+
+/** Is `w` one of those words, or a regular form of one (KILLS, KILLED, KILLING, ROBBER)? */
+function sensitiveEn(w: string): boolean {
+  if (HARMLESS.has(w)) return false;
+  if (SENSITIVE.has(w) || SENSITIVE.has(w.replace(/([sxzh])es$|s$|(?<=e)[dr]$/, '$1'))) return true;
+  const base = w.replace(/(ing|ed|er)$/, '');
+  return base !== w && [base, `${base}e`, base.replace(/(.)\1$/, '$1')].some((x) => SENSITIVE.has(x));
+}
 
 interface Lang {
   common: Set<string>;
   /** Answer filter (base form, family-friendly). */
   isAnswer: (w: string) => boolean;
+  sensitive: (w: string) => boolean;
   answers: Map<number, string[]>;
   ofLength: Map<number, string[]>;
   dict: Set<string> | null;
@@ -68,7 +85,8 @@ function english(): Lang {
   };
   return {
     common,
-    isAnswer: (w) => !NOT_ANSWERS.has(w) && !isInflected(w),
+    isAnswer: (w) => !sensitiveEn(w) && !isInflected(w),
+    sensitive: sensitiveEn,
     answers: new Map(),
     ofLength: new Map(),
     dict: null,
@@ -81,10 +99,12 @@ function english(): Lang {
 
 function french(): Lang {
   const answerSet = new Set(split(ANSWERS_FR));
-  const common = new Set([...answerSet, ...split(OTHER_FR)]);
+  const sensitive = new Set(split(SENSITIVE_FR));
+  const common = new Set([...answerSet, ...split(OTHER_FR), ...sensitive]);
   return {
     common,
     isAnswer: (w) => answerSet.has(w),
+    sensitive: (w) => sensitive.has(w),
     answers: new Map(),
     ofLength: new Map(),
     dict: null,
@@ -100,6 +120,9 @@ const lang = (l: Locale = wordLocale()): Lang => (langs[l] ??= l === 'fr' ? fren
 
 /** The bundled common words of the current locale. */
 export const commonSet = () => lang().common;
+
+/** False for a valid word the game shouldn't pick nor show by itself (grim, violent, crude…). */
+export const isPresentable = (w: string) => !lang().sensitive(w);
 
 /** Common, family-friendly base-form words of a given length, sorted (stable for seeded picks). */
 export function answers(len: number): string[] {
@@ -152,6 +175,20 @@ function ensure(L: Lang) {
     });
 }
 ensure(lang());
+
+/**
+ * Every known word spelled with exactly the letters of `w` (itself included), common words first. Only the
+ * bundled common words until the dictionary has loaded.
+ */
+export function anagramsOf(w: string): string[] {
+  const L = lang();
+  ensure(L);
+  const key = letterSet(w);
+  const same = (x: string) => x.length === w.length && letterSet(x) === key;
+  const common = commonOfLength(w.length).filter(same);
+  return L.dict ? [...new Set([...common, ...[...L.dict].filter(same).sort()])] : common;
+}
+const letterSet = (w: string) => [...w].sort().join('');
 
 /** True once the full dictionary is usable (or failed to load and we fall back to the common list). */
 export const dictReady = () => {

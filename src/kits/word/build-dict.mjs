@@ -24,12 +24,14 @@ const load = (levels) => {
   return s;
 };
 
-// Never accepted anywhere (profanity, slurs, sexual terms). Matched as whole words and as stems.
+// Never accepted anywhere (profanity, slurs, sexual terms), matched as whole words. Words that are fine to type but
+// not to be shown as an answer (grim, violent, sexual) are listed in lexicon.ts instead.
 const BLOCK = `anal anus arse arsehole ass asses asshole bastard bitch bitches bitchy blowjob bollock bollocks boner boob boobs booby
 bugger butthole clit cock cocks coon crap crappy cum cunt cunts damn dick dicks dildo dyke fag faggot fags fart fuck fucked fucker
 fucking gook homo horny jap jerkoff jizz kike kinky milf negro nigga nigger nipple orgasm orgy penis piss pissed poof porn porno
 prick pube pubes pussy queer rape raped raping rapist retard scrotum semen sex sexy shag shit shits shitty slag slut sluts smut spic
-sperm tit tits titty turd twat vagina wank wanker whore whores`.split(/\s+/);
+sperm tit tits titty turd twat vagina wank wanker whore whores
+niggas niggaz niggers kikes gooks coons spics dykes faggots homos wop wops dago dagos wetback poofs poofter poofters retards`.split(/\s+/);
 const blocked = new Set(BLOCK);
 
 const dict = [...load([10, 20, 35, 40, 50, 55, 60])].filter((w) => !blocked.has(w)).sort();

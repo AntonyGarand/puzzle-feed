@@ -11,8 +11,8 @@
 // Outputs (committed):
 //   dict-fr.txt   – validation dictionary, 3–8 letters, familiar words only (see THREE / RESCUE_4 / DROP_4 / QC_*),
 //                   front-coded like dict.txt; lazily loaded chunk.
-//   common-fr.ts  – the most frequent ~6000 words (3–8 letters) split into ANSWERS (base forms, safe)
-//                   and OTHER (inflections, function words…), bundled for synchronous generation.
+//   common-fr.ts  – the most frequent ~6000 words (3–8 letters) split into ANSWERS (base forms, safe),
+//                   OTHER (inflections, function words…) and SENSITIVE (never picked nor shown), bundled for synchronous generation.
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,8 +35,8 @@ const COMMON_SIZE = 6000;
 // Never accepted anywhere (profanity, slurs, Québec swears, explicit sexual terms). Folded forms.
 const HARD = `bite bites chatte chattes con cons conne connes connard connards connarde connasse couille couilles couillon cul culs
 encule encules enculee enculer enculeur foutre merde merdes merdeux merdique putain putains pute putes salope salopes salop salaud
-salauds niquer nique niquez pede pedes pedale tapette tarlouze tafiole gouine negro negre negres bougnoul bougnoule youpin youpine
-bicot chinetoque chintok bamboula branler branlette branleur chier chieur chiant chiante emmerder emmerdeur emmerdeuse etron fiotte
+salauds niquer nique niquez pede pedes pedale tapette tapettes tarlouze tafiole gouine gouines negro negre negres negresse negroide
+bougnoul bougnoule youpin youpine youpins youpines bicot bicots chinetoque chintok bamboula branler branlette branleur chier chieur chiant chiante emmerder emmerdeur emmerdeuse etron fiotte
 pouffiasse poufiasse petasse pisse pisser pisseux enfoire enfoiree bordel tabarnak tabarnac calisse caliss crisse ostie osti
 sperme porno pornos orgasme clitoris vagin penis zizi nichon nichons nibar nibards baiser baise baisee baiseur bander bandant`.split(/\s+/);
 
@@ -53,7 +53,14 @@ pipi pet prout fesse fesses sein seins slip culotte idiot idiote stupide debile 
 moche laid laide gros grosse bete haine hair poison noyer noye gun cash dollar dollars flic flics police poulet taser
 sucer urine uterus cocaine overdose morphine raciste suicider sexuelle enceinte homicide massacre attentat autopsie revolver
 grenade missile dynamite gachette braquage tabasser torture torturer crack ivrogne cognac dealer bunker fuhrer legiste victime
-violent gueule ordure morveux tireur cartel escroc pervers vermine mafia peter`.split(/\s+/);
+violent gueule ordure morveux tireur cartel escroc pervers vermine mafia peter
+crever tumeur dope clope tabac cigare fumer blair deuil peste fatal cruel cruaute defunt detenu morgue mortel pendre maudit
+saigner abattre heroine terreur blesser blessure draguer horreur toxique etouffer enterrer exploser explosif excitant fantasme
+gangster harceler epidemie executer poitrine aneantir defoncer genocide lyncher egorger etrangler noyade agonie agoniser
+amputer mutiler maltraiter pedophile obscene nymphe`.split(/\s+/);
+
+// Harmless words the form check would take for a form of one above.
+const FINE = new Set(['tortue', 'volant']);
 
 // Inflected/irregular verb forms, subjunctives, names and English loans the heuristics miss.
 const NOT_BASE = `suis sont sera seras serai serez serons seront serait etait etais etaient etes etions etiez soit sois soient soyez
@@ -118,7 +125,7 @@ essaient envoient existait existent faisions faudrait interdis mangeait mangeant
 poursuit pouvions prendrez previens provient puissiez regrette remercie rendrait reprenez revienne reverrai savaient semblait semblant
 semblent signifie souhaite soutient souviens souvient tiendrai tracasse vaudrait veuillez voudriez voudront voulions benjamin florence
 napoleon portland victoria virginie superman ressenti transmis souffert parcouru corrompu suspendu reverend
-soul bouge brille ennuie degage admire retiens savions aimeriez meprenez enverrai devrions consiste jan rob kit fonce`.split(/\s+/);
+soul bouge brille ennuie degage admire retiens savions jouir aimeriez meprenez enverrai devrions consiste jan rob kit fonce`.split(/\s+/);
 
 // ---- familiar-words filter ----
 // The source list has ~336k words, many of them archaic, technical or English (FATS, LET, ERS, RAI…). Short
@@ -278,7 +285,8 @@ export function buildFr() {
 
   const hard = new Set(HARD);
   const soft = new Set([...HARD, ...bad, ...SOFT]);
-  const notAnswer = new Set([...NOT_ANSWERS, ...NOT_BASE]);
+  const NOT_SHOWN = new Set(NOT_ANSWERS);
+  const notBase = new Set(NOT_BASE);
 
   // ---- validation dictionary ----
   const acc = new Set(all); // accented forms, for morphology checks
@@ -346,16 +354,23 @@ export function buildFr() {
     return '';
   };
 
+  /** Grim or crude, or a form of a word that is ("tuait", "fusils"): valid, but never an answer nor shown by the game. */
+  const sensitive = (w) =>
+    NOT_SHOWN.has(fold(w)) ||
+    (!FINE.has(w) && !!inflection(w) && lemmas(w).some((l) => l.length > 2 && acc.has(l) && NOT_SHOWN.has(fold(l))));
+
   const seen = new Set();
   const answers = [];
   const other = [];
+  const grim = [];
   for (const w of freq) {
     if (seen.size >= COMMON_SIZE) break;
     if (!has(w)) continue; // drops names, English, numbers, elisions
     const f = fold(w);
     if (!/^[a-z]{3,8}$/.test(f) || seen.has(f) || soft.has(f) || !dictSet.has(f)) continue;
     seen.add(f);
-    if (notAnswer.has(f) || inflection(w)) other.push(f);
+    if (sensitive(w)) grim.push(f);
+    else if (notBase.has(f) || inflection(w)) other.push(f);
     else answers.push(f);
   }
   // A folded answer that is also some other word's inflection is still fine (it's a real base form).
@@ -375,7 +390,9 @@ export function buildFr() {
       `// as packaged in @zxcvbn-ts/language-fr (MIT). Spellings checked against an-array-of-french-words (MIT).\n` +
       `// ANSWERS: base forms that are safe to pick as targets. OTHER: inflections, function words, etc.\n` +
       `export const ANSWERS_FR = \`\n${fmt(answers)}\n\`;\n` +
-      `export const OTHER_FR = \`\n${fmt(other)}\n\`;\n`,
+      `export const OTHER_FR = \`\n${fmt(other)}\n\`;\n` +
+      `// SENSITIVE: valid words the game never picks nor shows by itself (death, violence, drugs, crude…).\n` +
+      `export const SENSITIVE_FR = \`\n${fmt(grim)}\n\`;\n`,
   );
   console.log('fr dict', dict.length, 'words,', packed.length, 'bytes; common', seen.size, 'words,', answers.length, 'answers');
   if (process.env.REVIEW) {

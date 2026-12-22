@@ -34,6 +34,7 @@ export const wordGuess: PuzzleDef = {
     return L('Guess the word. Green: right spot · yellow: elsewhere.', 'Trouvez le mot. Vert : bien placé · jaune : ailleurs.');
   },
   localized: true,
+  genVersion: 2,
   help: () => ({
     goal: L('Find the hidden word before you run out of guesses.', 'Trouvez le mot caché avant d’avoir épuisé vos essais.'),
     steps: [

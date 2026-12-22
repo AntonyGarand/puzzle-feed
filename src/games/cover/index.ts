@@ -21,6 +21,7 @@ export const cover: PuzzleDef = {
     return L('Split the grid into hidden words of touching letters.', 'Découpez la grille en mots cachés de lettres voisines.');
   },
   localized: true,
+  genVersion: 2,
   offByDefault: true,
   help: () => ({
     goal: L(
