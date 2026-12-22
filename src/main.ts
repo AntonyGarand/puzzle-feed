@@ -115,6 +115,13 @@ let rushOpen: string | null = null;
 
 let current: View = 'feed';
 
+/** The day on the Daily page when it was drawn. */
+let dailyShown = '';
+// The app stayed open overnight: show the new day's lists, not yesterday's over them.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && current === 'daily' && dailyShown !== dailyDate()) route();
+});
+
 /** Tell the three game views which one is played; none is (clocks stop) under the "rotate your phone" card. */
 function applyShown() {
   const covered = page.hidden && rotate.wanted;
@@ -211,7 +218,10 @@ function route() {
   rush.el.hidden = view !== 'rushPlay';
   page.hidden = view === 'feed' || view === 'lab' || view === 'rushPlay';
   applyShown();
-  if (view === 'daily') renderDaily(page, PUZZLES, dailyLevel);
+  if (view === 'daily') {
+    dailyShown = dailyDate();
+    renderDaily(page, PUZZLES, dailyLevel);
+  }
   if (view === 'labs') renderLabs(page, PUZZLES, codeError);
   if (view === 'packs') renderPacks(page, PUZZLES, packDef);
   if (view === 'rush') renderRush(page);
