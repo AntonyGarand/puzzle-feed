@@ -274,16 +274,36 @@ export const cover: PuzzleDef = {
       if (won) return null;
       const left = order.filter((k) => !found.includes(k));
       if (!left.length) return null;
+      // Its first tiles are already picked (check() clears a wrong trace first): give the word.
+      if (path.length) {
+        const k = owner[path[0]];
+        return {
+          text: L(
+            `This word is ${up(words[k])}: follow its letters from tile to tile.`,
+            `Ce mot est ${up(words[k])} : suivez ses lettres d’une tuile à l’autre.`,
+          ),
+          why: path.map((i) => cells[i]),
+          at: paths[k].slice(path.length).map((i) => cells[i]),
+          play: () => {
+            path = [...paths[k]];
+            render();
+            submit();
+          },
+        };
+      }
+      /** A nudge: which tile a word starts on. The word itself comes with the next hint. */
       const make = (k: number, text: string, why: Element[] = []): Hint => ({
         text,
         why,
-        at: paths[k].map((i) => cells[i]),
+        at: [cells[paths[k][0]]],
+        action: L('Start there', 'Partir de là'),
         play: () => {
-          path = [...paths[k]];
+          path = [paths[k][0]];
           render();
-          submit();
         },
       });
+      const from = (k: number) => up(words[k][0]);
+      const size = (k: number) => words[k].length;
       const freeCells = cells.map((_, i) => i).filter((i) => !claimed(i));
       const rules: Record<string, () => Hint | null> = {
         last: () => {
@@ -292,8 +312,8 @@ export const cover: PuzzleDef = {
           return make(
             k,
             L(
-              `Only ${freeCells.length} letters are left, and every letter belongs to a word: they spell ${up(words[k])}.`,
-              `Il ne reste que ${freeCells.length} lettres, et chacune appartient à un mot : elles forment ${up(words[k])}.`,
+              `Only ${freeCells.length} letters are left, and every letter belongs to a word: they all make one, starting on this ${from(k)}.`,
+              `Il ne reste que ${freeCells.length} lettres, et chacune appartient à un mot : elles en forment un seul, qui part de ce ${from(k)}.`,
             ),
           );
         },
@@ -307,8 +327,8 @@ export const cover: PuzzleDef = {
           return make(
             k,
             L(
-              `This ${up(letters[best])} touches only ${P(nbs, ['free letter', 'free letters'], ['lettre libre', 'lettres libres'])}, so its word must run through ${nbs === 1 ? 'it' : 'them'}: ${up(words[k])}.`,
-              `La lettre ${up(letters[best])} ne touche que ${P(nbs, ['lettre libre', 'lettres libres'], ['lettre libre', 'lettres libres'])}, alors son mot passe forcément par là : ${up(words[k])}.`,
+              `This ${up(letters[best])} touches only ${P(nbs, ['free letter', 'free letters'], ['lettre libre', 'lettres libres'])}, so its word must run through ${nbs === 1 ? 'it' : 'one of them'}. That word has ${size(k)} letters and starts on the ${from(k)}.`,
+              `La lettre ${up(letters[best])} ne touche que ${P(nbs, ['lettre libre', 'lettres libres'], ['lettre libre', 'lettres libres'])}, alors son mot passe forcément par là. Il a ${size(k)} lettres et part du ${from(k)}.`,
             ),
             [cells[best]],
           );
@@ -319,8 +339,8 @@ export const cover: PuzzleDef = {
           return make(
             k,
             L(
-              `Long words take up the most room: ${up(words[k])} snakes through ${words[k].length} letters. Spot it and the rest gets easier.`,
-              `Les longs mots prennent le plus de place : ${up(words[k])} serpente sur ${words[k].length} lettres. Repérez-le et le reste devient plus simple.`,
+              `Long words take up the most room. One of ${size(k)} letters starts on this ${from(k)}: find it and the rest gets easier.`,
+              `Les longs mots prennent le plus de place. Un mot de ${size(k)} lettres part de ce ${from(k)} : trouvez-le et le reste devient plus simple.`,
             ),
           );
         },
@@ -334,8 +354,8 @@ export const cover: PuzzleDef = {
         return make(
           k,
           L(
-            `Every letter belongs to exactly one word. Start in a corner: this ${up(letters[c])} has only 3 neighbours, and it's part of ${up(words[k])}.`,
-            `Chaque lettre appartient à un seul mot. Commencez par un coin : la lettre ${up(letters[c])} n’a que 3 voisines, et elle fait partie de ${up(words[k])}.`,
+            `Every letter belongs to exactly one word. Start in a corner: this ${up(letters[c])} has only 3 neighbours. Its word has ${size(k)} letters and starts on the ${from(k)}.`,
+            `Chaque lettre appartient à un seul mot. Commencez par un coin : la lettre ${up(letters[c])} n’a que 3 voisines. Son mot a ${size(k)} lettres et part du ${from(k)}.`,
           ),
           [cells[c]],
         );
@@ -355,8 +375,8 @@ export const cover: PuzzleDef = {
       return make(
         k,
         L(
-          `${up(words[k])} is hidden here too: follow its letters from tile to tile.`,
-          `${up(words[k])} se cache aussi ici : suivez ses lettres d’une tuile à l’autre.`,
+          `A ${size(k)}-letter word starts on this ${from(k)}: try the tiles around it.`,
+          `Un mot de ${size(k)} lettres part de ce ${from(k)} : essayez les tuiles autour.`,
         ),
       );
     };

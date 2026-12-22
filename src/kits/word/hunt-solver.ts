@@ -62,12 +62,21 @@ function solve(letters: string[], n: number, minLen: number): Set<string> {
   return found;
 }
 
-/** A path of cell indices spelling `word` (on a grid `n` columns wide, through `free` cells only), or null. */
-export function findPath(letters: string[], n: number, word: string, free: (i: number) => boolean = () => true): number[] | null {
+/**
+ * A path of cell indices spelling `word` (on a grid `n` columns wide, through `free` cells only), or null.
+ * With `from`, the path goes on from those cells.
+ */
+export function findPath(
+  letters: string[],
+  n: number,
+  word: string,
+  free: (i: number) => boolean = () => true,
+  from: readonly number[] = [],
+): number[] | null {
   const path: number[] = [];
   const rows = Math.ceil(letters.length / n);
   const go = (i: number, k: number): boolean => {
-    if (letters[i] !== word[k] || path.includes(i) || !free(i)) return false;
+    if (letters[i] !== word[k] || path.includes(i) || !free(i) || (k < from.length && from[k] !== i)) return false;
     path.push(i);
     if (k === word.length - 1) return true;
     for (const j of neighbours(n, i, rows)) if (go(j, k + 1)) return true;

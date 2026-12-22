@@ -328,7 +328,7 @@ export const tower: PuzzleDef = {
       const target = planned && straight.includes(planned) ? planned : (straight[0] ?? planned);
       if (!target || rungs.length >= floors) return check();
       const r = floors - rungs.length; // grid row being typed
-      if (cur && cur !== target)
+      if (cur && !target.startsWith(cur))
         return {
           text: L(
             'Clear the typing first: Delete removes one letter at a time.',
@@ -361,20 +361,41 @@ export const tower: PuzzleDef = {
         };
       }
       const toward = goal[p] === target[p];
+      if (!cur) {
+        // A nudge first: which letter changes. The word comes once the start of it is typed.
+        const opening = target.slice(0, Math.max(1, p));
+        return {
+          text: toward
+            ? L(
+                `Compare ${up(prev)} with the top word ${up(goal)}: one change to the ${nth} letter gives a real word and matches the top.`,
+                `Comparez ${up(prev)} au mot du sommet ${up(goal)} : changer la ${nth} lettre donne un vrai mot et correspond au sommet.`,
+              )
+            : L(
+                `${nonWords.length ? `${nonWords.join(', ')} ${nonWords.length > 1 ? 'are not words' : 'is not a word'}` : `No letter of ${up(goal)} fits yet`}, so take a detour: change the ${nth} letter of ${up(prev)} to one that isn’t in the top word yet.`,
+                `${nonWords.length ? `${nonWords.join(', ')} ${nonWords.length > 1 ? 'ne sont pas des mots' : 'n’est pas un mot'}` : `Aucune lettre de ${up(goal)} ne convient encore`} : faites un détour et changez la ${nth} lettre de ${up(prev)}, même si elle ne correspond pas encore au sommet.`,
+              ),
+          why: toward ? [cells[(r + 1) * len + p], cells[p]] : [cells[(r + 1) * len + p]],
+          at: [cells[r * len + p]],
+          action: L('Start typing', 'Commencer à taper'),
+          play: () => {
+            for (const ch of opening) press(ch);
+          },
+        };
+      }
       return {
         text: toward
           ? L(
-              `Compare ${up(prev)} with the top word ${up(goal)}: change the ${nth} letter, ${from} → ${to}, to match it. Type ${up(target)}.`,
-              `Comparez ${up(prev)} au mot du sommet ${up(goal)} : changez la ${nth} lettre, ${from} → ${to}, comme en haut. Tapez ${up(target)}.`,
+              `The ${nth} letter goes ${from} → ${to}, as in ${up(goal)}: type ${up(target)}.`,
+              `La ${nth} lettre passe de ${from} à ${to}, comme dans ${up(goal)} : tapez ${up(target)}.`,
             )
           : L(
-              `${nonWords.length ? nonWords.join(', ') + (nonWords.length > 1 ? ' are not words' : ' is not a word') : 'No letter of ' + up(goal) + ' fits yet'}, so take a detour: ${from} → ${to} gives ${up(target)}, a real word that leads up.`,
-              `${nonWords.length ? nonWords.join(', ') + (nonWords.length > 1 ? ' ne sont pas des mots' : ' n’est pas un mot') : 'Aucune lettre de ' + up(goal) + ' ne convient encore'} : faites un détour, ${from} → ${to} donne ${up(target)}, un vrai mot qui mène plus haut.`,
+              `The ${nth} letter goes ${from} → ${to}: ${up(target)} is a real word that leads up.`,
+              `La ${nth} lettre passe de ${from} à ${to} : ${up(target)} est un vrai mot qui mène plus haut.`,
             ),
         why: toward ? [cells[(r + 1) * len + p], cells[p]] : [cells[(r + 1) * len + p]],
         at: rowCells(r),
         play: () => {
-          for (const ch of target) press(ch);
+          for (const ch of target.slice(cur.length)) press(ch);
         },
       };
     };
