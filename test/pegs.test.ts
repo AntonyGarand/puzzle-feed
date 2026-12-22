@@ -40,8 +40,9 @@ describe('pegs, Master', () => {
   it('the solver never calls a winnable position hopeless', () => {
     for (let seed = 1; seed <= 15; seed++) {
       const { P, peg } = board(seed);
-      const solver = pegSolver({ ...P, sol: undefined }); // without the generator's line
-      for (const j of P.sol!) {
+      const { sol, ...bare } = P;
+      const solver = pegSolver(bare); // without the generator's line
+      for (const j of sol!) {
         expect(solver(peg, 3000).status).not.toBe('dead');
         peg[j.from] = peg[j.over] = false;
         peg[j.to] = true;
