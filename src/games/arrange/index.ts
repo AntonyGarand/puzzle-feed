@@ -206,7 +206,9 @@ export const arrange: PuzzleDef = {
         el.classList.toggle('lifted', drag?.p === p && drag.moved);
       });
       const n = place.filter(Boolean).length;
-      ctx.status(L(`${n}/${K} placed${P.rotate ? ' · tap to turn' : ''}`, `${n}/${K} placées${P.rotate ? ' · touchez pour tourner' : ''}`));
+      ctx.status(
+        L(`${n} / ${K} placed${P.rotate ? ' · tap to turn' : ''}`, `${n} / ${K} placées${P.rotate ? ' · touchez pour tourner' : ''}`),
+      );
       return isSolved(cur);
     };
 

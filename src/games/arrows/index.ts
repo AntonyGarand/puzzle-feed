@@ -16,6 +16,7 @@ export const arrowsPuzzle: PuzzleDef = {
     return L('Arrows', 'Flèches');
   },
   category: 'moves',
+  genVersion: 2,
   get rules() {
     return L('Tap the arrows in the right order to clear them.', 'Touchez les flèches dans le bon ordre pour les sortir.');
   },
@@ -47,12 +48,14 @@ export const arrowsPuzzle: PuzzleDef = {
       ),
     ],
   }),
-  par: (d) => byLevel(d, [20, 35, 60, 150, 240]),
+  par: (d) => byLevel(d, [20, 35, 60, 130, 220]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const n = byLevel(d, [5, 6, 8, 13, 16]);
-    const maxLen = byLevel(d, [4, 5, 6, 8, 9]);
-    const arrows = genArrows(n, maxLen, byLevel(d, [10, 20, 30, 40, 40]), rng);
+    // At most 14 lanes, so each stays 24 px wide or more on a phone: a wrong tap costs a life. The top
+    // levels get harder through shorter arrows and longer chains (more boards tried), not a bigger board.
+    const n = byLevel(d, [5, 6, 8, 12, 14]);
+    const maxLen = byLevel(d, [4, 5, 6, 7, 6]);
+    const arrows = genArrows(n, maxLen, byLevel(d, [10, 20, 30, 200, 400]), rng);
     const occ = new Int16Array(n * n).fill(-1);
     arrows.forEach((a, id) => a.cells.forEach((j) => (occ[j] = id)));
     // Touching arrows never share a colour, so each one reads as its own shape.

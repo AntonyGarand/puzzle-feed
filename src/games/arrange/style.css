@@ -48,12 +48,12 @@
 }
 
 [data-puzzle='arrange'] .arrange-tray {
-  --mini: clamp(10px, calc(var(--board) / var(--bc) * 0.44), 22px);
+  --mini: clamp(10px, calc(var(--board) / var(--bc) * 0.48), 24px);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 10px 14px;
+  gap: 6px 10px;
   width: min(100%, 520px);
   min-height: calc(var(--mini) * 2);
   touch-action: none;
@@ -70,6 +70,10 @@
   background: none;
 }
 [data-puzzle='arrange'] .arr-piece {
+  /* a bar one square thick is still easy to grab */
+  place-content: center;
+  min-width: 34px;
+  min-height: 34px;
   cursor: grab;
   touch-action: none;
 }

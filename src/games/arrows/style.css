@@ -57,6 +57,10 @@
   cursor: pointer;
   outline: none;
 }
+/* pressed: a fat outline shows which arrow a tap will send (slide off it to cancel) */
+[data-puzzle='arrows'] .ar:active .ar-edge {
+  stroke-width: 0.6;
+}
 [data-puzzle='arrows'] .ar.gone {
   pointer-events: none;
 }
