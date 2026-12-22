@@ -351,6 +351,9 @@ export function carelessP(s0: PState, maxPasses: number, rng: Rng): boolean {
   }
 }
 
+/** Positions the guide searches for a winning line. */
+export const GUIDE_BUDGET = 8000;
+
 /** Easy to Master: fewer passes through the stock (-1 = unlimited), and deals that forgive less and less. */
 export const P_LEVELS: readonly { passes: number; band: Band }[] = [
   { passes: -1, band: [0.75, 1] },
@@ -367,15 +370,17 @@ export const P_LEVELS: readonly { passes: number; band: Band }[] = [
 export function genP(rng: Rng, maxPasses: number, band: Band): PState {
   const n = 50;
   const rate = (s: PState) => winRate(() => carelessP(s, maxPasses, rng), n, band);
+  /** The guide's own search finds the way out from the start, so it never has to guess. */
+  const guided = (s: PState) => solveP(s, maxPasses, GUIDE_BUDGET) === 'win';
   for (let t = 0; t < 40; t++) {
     const s = dealP(deck(rng));
     const r = rate(s);
-    if (r > 0 && r >= band[0] && r <= band[1]) return s;
+    if (r > 0 && r >= band[0] && r <= band[1] && guided(s)) return s;
   }
   const built = () => {
     for (let t = 0; t < 500; t++) {
       const s = buildP(rng, maxPasses);
-      if (s) return s;
+      if (s && guided(s)) return s;
     }
     return dealP(deck(rng)); // never reached in practice (see test/cards.test.ts)
   };

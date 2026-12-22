@@ -11,6 +11,7 @@ import {
   drawP,
   exposed,
   genP,
+  GUIDE_BUDGET,
   idx,
   P_LEVELS,
   removeP,
@@ -295,7 +296,7 @@ export const pyramid: PuzzleDef = {
       const at = plan ? plan.keys.indexOf(k) : -1;
       if (plan && at >= 0) return plan.line[at];
       if (unsure.has(k)) return null;
-      const r = searchP(s, passes, 8000);
+      const r = searchP(s, passes, GUIDE_BUDGET);
       if (r.v !== 'win' || !r.line.length) {
         unsure.add(k);
         return null;
