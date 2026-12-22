@@ -127,8 +127,8 @@ export function planPushes(
   if (h0 >= FAR) return { sol: null, capped: false };
   open[h0] = [0];
   for (let f = h0, expanded = 0; f < open.length; f++) {
-    const bucket = open[f];
-    while (bucket?.length) {
+    const bucket = open[f] ?? [];
+    while (bucket.length > 0) {
       const n = bucket.pop()!;
       const o = n * nB;
       for (let k = 0; k < nB; k++) occ[crates[o + k]] = 1;
@@ -144,7 +144,7 @@ export function planPushes(
         return { sol: sol.reverse(), capped: false };
       }
       if (fresh && ++expanded > cap) return { sol: null, capped: true };
-      for (let k = 0; fresh && k < nB; k++) {
+      for (let k = 0; k < (fresh ? nB : 0); k++) {
         const b = crates[o + k];
         if (left[o + k] === 0) continue;
         for (let d = 0; d < 4; d++) {
