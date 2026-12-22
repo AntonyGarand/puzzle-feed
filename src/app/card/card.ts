@@ -1,62 +1,27 @@
 import { telemetry } from '../../core/analytics';
-import { L, P, wordLocale } from '../../core/i18n';
+import { L, wordLocale } from '../../core/i18n';
 import { Rng } from '../../core/rng';
-import { finishPack, type PackRef } from '../../core/packs';
-import { clearSave, dailySaveKey, packSaveKey, putSave, type Save, type Slot } from '../../core/saves';
+import { clearSave, dailySaveKey, packSaveKey, putSave, resumable, type Slot } from '../../core/saves';
 import { encodeCode } from '../../core/share';
-import { addPlayTime, getProfile, prefs, record, recordDaily, recordLeave, setLevel, stats, type RecordOutcome } from '../../core/store';
-import { LEVEL_IDS, LEVEL_NAMES, type Difficulty, type Hint, type PuzzleDef, type PuzzleInstance } from '../../core/types';
+import { addPlayTime, getProfile, prefs, setLevel, stats, type RecordOutcome } from '../../core/store';
+import { LEVEL_NAMES, type Difficulty, type Hint, type PuzzleDef, type PuzzleInstance } from '../../core/types';
 import { xpLevel } from '../../core/xp';
-import { btn, cogIcon, fmtTime, h, undoBtn } from '../../ui/dom';
+import { btn, h, undoBtn } from '../../ui/dom';
+import { CellNames } from '../../ui/cell-names';
 import { helpButton } from '../../ui/help';
-import { levelHex } from '../../ui/win';
 import { Clock, PlayTime } from './clock';
 import { fitBoard } from './fit';
+import { CardHeader } from './header';
 import { HintPopup } from './hint-popup';
+import { runTag, type CardOptions, type Launch } from './options';
 import { celebrate, confettiOver, makePeekable, resultLine, resultPanel, type Outcome } from './result';
+import { recordLeft, recordRun, runAttrs, trackShown, type Run } from './run';
 import { openGameSettings } from './settings-sheet';
 import { openCodeSheet, shareButton, shareOffline } from './share';
+import { stillOf } from './still';
 import { UndoHistory } from './undo-history';
 
-export interface CardOptions {
-  /** Labs mode: fixed levels (doesn't touch feed prefs), no auto-advance, "New puzzle" instead of "Next". */
-  lab?: boolean;
-  /** Start at this level instead of the puzzle's current level. */
-  level?: Difficulty | undefined;
-  /** Resume this saved puzzle on first mount. */
-  resume?: Save | undefined;
-  /** Play this exact seed on first mount (with `level`). */
-  seed?: number | undefined;
-  /** The first mount is a shared puzzle: separate save slot, no auto-levelling. */
-  shared?: boolean | undefined;
-  /** Called after every (re)generation, e.g. to keep the URL in sync. */
-  onMount?: (card: Card) => void;
-  /**
-   * A daily challenge puzzle (with `level` and `seed`): every (re)mount plays that exact puzzle, it
-   * has its own save slot, results go to the daily list and never move auto-levelling.
-   */
-  daily?: DailyRef;
-  /** A pack puzzle (with `level` and `seed`): like `daily`, a fixed puzzle in its own save slot; solves earn stars. */
-  pack?: PackRef;
-  /**
-   * A Puzzle Rush puzzle (with `level` and `seed`): no save, no stats, no hints, no settings and no
-   * result panel. The run gets the outcome; an endless game ends at its goal.
-   */
-  rush?: (o: Outcome) => void;
-}
-
-export interface DailyRef {
-  date: string;
-  level: Difficulty;
-  index: number;
-}
-
-interface Launch {
-  level?: Difficulty | undefined;
-  resume?: Save | undefined;
-  seed?: number | undefined;
-  shared?: boolean | undefined;
-}
+export type { CardOptions, DailyRef } from './options';
 
 /**
  * One puzzle card: header (level, lives, mistakes, timer, hint/help/settings), the game on its stage,
@@ -69,10 +34,7 @@ export class Card {
   private foot!: HTMLElement;
   private statusEl!: HTMLElement;
   private controlsEl!: HTMLElement;
-  private timerEl!: HTMLElement;
-  private levelEl!: HTMLElement;
-  private mistakesEl!: HTMLElement;
-  private livesEl!: HTMLElement;
+  private head!: CardHeader;
   private hint!: HintPopup;
   private inst: PuzzleInstance = {};
   private resize = new ResizeObserver(() => {
@@ -85,7 +47,12 @@ export class Card {
   done = false;
   /** Solve recorded at the goal while the player keeps going (`solved({ keepPlaying })`). */
   private reached: { ms: number; res: RecordOutcome | null } | null = null;
-  interacted = false;
+  /** The player made a move (or resumed a started puzzle). */
+  get interacted() {
+    return this.began != null;
+  }
+  /** Clock at the first move on this card; -1 for a resumed puzzle, null while untouched. */
+  private began: number | null = null;
   private active = false;
   private clock = new Clock();
   /** Time toward the profile's play time (idle stretches capped), banked whenever the clock stops. */
@@ -100,9 +67,15 @@ export class Card {
   private history = new UndoHistory();
   private undoBtn = undoBtn(() => this.undo());
   private trackTimer = 0;
+  /** Names the board's cells for screen readers while the card is on screen. */
+  private names: CellNames | null = null;
   private listen: AbortController | null = null;
+  /** Time already played when a resumed puzzle came back. */
+  private resumedAt = 0;
   /** `gen` of the puzzle already reported as left (scrolled past), so it's reported once. */
   private leftGen = -1;
+  /** The same for `card.shown`. */
+  private seenGen = -1;
   private seed = 0;
   /** Opened from a share code (until the player starts another puzzle on this card). */
   shared = false;
@@ -111,6 +84,8 @@ export class Card {
   private saveTimer = 0;
   private advanceTimer = 0;
   private launch: Launch | null;
+  /** While unloaded: the state to deal the board again from, or a finished card's content as it was. */
+  private kept: { state: unknown } | { parts: Node[] } | null = null;
 
   constructor(
     readonly def: PuzzleDef,
@@ -120,6 +95,9 @@ export class Card {
     this.launch = { level: opts.level, resume: opts.resume, seed: opts.seed, shared: opts.shared };
     this.el = h('article', { class: 'card', 'data-puzzle': def.id });
     (this.el as HTMLElement & { card?: Card }).card = this;
+    const poke = () => this.play.poke();
+    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+      this.el.addEventListener(type, poke, { capture: true, passive: true });
     this.build();
   }
 
@@ -149,17 +127,10 @@ export class Card {
   }
 
   private build() {
-    this.timerEl = h('span', { class: 'timer', title: L('Time', 'Temps') }, '0:00');
-    this.mistakesEl = h('span', { class: 'mistakes', title: L('Mistakes', 'Erreurs'), hidden: true });
-    this.livesEl = h('span', { class: 'lives', title: L('Lives', 'Vies'), hidden: true });
-    this.levelEl = h('span', { class: 'level-label' });
     this.stage = h('div', { class: 'stage' });
     this.statusEl = h('span', { class: 'status' });
     this.controlsEl = h('div', { class: 'controls' });
     this.foot = h('footer', { class: 'card-foot' });
-    const poke = () => this.play.poke();
-    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
-      this.el.addEventListener(type, poke, { capture: true, passive: true });
     this.hint = new HintPopup({
       card: this.el,
       stage: this.stage,
@@ -167,38 +138,22 @@ export class Card {
       ask: () => this.askHint(),
       onShown: (hint) => {
         this.hints++;
-        this.interacted = true;
+        this.begin();
         this.queueSave();
-        telemetry.track('puzzle.hint', { ...this.trackAttrs(), 'hint.kind': hint.kind ?? 'step', 'hint.count': this.hints });
+        telemetry.track('puzzle.hint', { ...runAttrs(this.run), 'hint.kind': hint.kind ?? 'step', 'hint.count': this.hints });
       },
       onPlayed: () => {
-        this.interacted = true;
+        this.begin();
         this.queueSave();
       },
     });
-    const settings = h(
-      'button',
-      {
-        type: 'button',
-        class: 'icon-btn',
-        'data-action': 'settings',
-        title: L('Game settings', 'Réglages du jeu'),
-        'aria-label': L('Game settings', 'Réglages du jeu'),
-      },
-      cogIcon(),
+    this.head = new CardHeader(
+      this.def.name,
+      this.def.rules,
+      [this.hint.button, this.makeHelpButton()],
+      this.opts.rush ? null : () => this.openSettings(),
     );
-    settings.addEventListener('click', () => this.openSettings());
-    settings.hidden = !!this.opts.rush;
-    this.el.replaceChildren(
-      h(
-        'header',
-        { class: 'card-head' },
-        h('div', { class: 'title' }, h('h2', null, this.def.name), this.levelEl),
-        h('div', { class: 'meta' }, this.livesEl, this.mistakesEl, this.timerEl, this.hint.button, this.makeHelpButton(), settings),
-      ),
-      this.stage,
-      this.foot,
-    );
+    this.el.replaceChildren(this.head.el, this.head.rule, this.stage, this.foot);
     this.resize.observe(this.stage);
     // Any touch on the board puts the hint away (the touch itself still goes through).
     this.stage.addEventListener('pointerdown', () => this.hint.close(), { capture: true });
@@ -279,40 +234,18 @@ export class Card {
   private makeHelpButton() {
     let resume = () => {};
     return helpButton(this.def, {
-      onOpen: () => (resume = this.pauseWhile()),
+      onOpen: () => {
+        resume = this.pauseWhile();
+        telemetry.track('help.open', { ...runAttrs(this.run), 'help.first': !stats(this.def.id).played });
+      },
       onClose: () => resume(),
     });
   }
 
   private syncLevelSel() {
     const auto = !this.opts.lab && !this.shared && !prefs(this.def.id).manual;
-    const tag = this.opts.daily
-      ? ` · ${L('daily', 'du jour')} ${this.opts.daily.index + 1}`
-      : this.opts.pack
-        ? ` · ${L('pack', 'série')} ${this.opts.pack.index + 1}`
-        : this.shared
-          ? ` · ${L('shared', 'partagée')}`
-          : auto
-            ? ' · auto'
-            : '';
     const xp = stats(this.def.id).xp!;
-    this.levelEl.replaceChildren(levelHex(xpLevel(xp).level, 'sm'), LEVEL_NAMES[this.level] + tag);
-  }
-
-  private syncLives(count: number, max: number) {
-    const left = Math.max(0, Math.min(max, count));
-    const el = this.livesEl;
-    const lost = el.dataset['left'] !== '' && left < Number(el.dataset['left']);
-    el.dataset['left'] = String(left);
-    el.hidden = false;
-    el.setAttribute('aria-label', P(left, ['life left', 'lives left'], ['vie restante', 'vies restantes']));
-    el.replaceChildren(...Array.from({ length: max }, (_, i) => h('i', { class: i < left ? 'on' : '' })));
-    if (lost) bump(el);
-  }
-
-  private syncMistakes() {
-    this.mistakesEl.hidden = this.mistakes === 0;
-    this.mistakesEl.textContent = `✕ ${this.mistakes}`;
+    this.head.level(LEVEL_NAMES[this.level] + runTag(this.opts, this.shared, auto), xpLevel(xp).level);
   }
 
   /** Size the board to the space left between header and footer. */
@@ -322,12 +255,13 @@ export class Card {
 
   mount(first: Launch | null = this.launch) {
     this.launch = null; // the launch options only apply to the first mount
+    if (this.kept) this.build(); // unloaded: start over in a fresh card
+    this.kept = null;
     // A daily or pack card always replays its own puzzle.
     const fixed = this.opts.daily ?? this.opts.pack;
     const launch = fixed ? { level: fixed.level, seed: this.opts.seed, resume: first?.resume } : first;
     this.gen++;
-    // Word games generate from the locale's word list: a save from the other language can't be resumed.
-    const resume = launch?.resume && (!this.def.localized || (launch.resume.locale ?? 'en') === wordLocale()) ? launch.resume : undefined;
+    const resume = resumable(this.def, launch?.resume);
     this.level = resume?.level ?? launch?.level ?? (this.opts.lab && this.mounted ? this.level : prefs(this.def.id).level);
     this.seed = resume?.seed ?? launch?.seed ?? (Math.random() * 2 ** 32) >>> 0;
     this.shared = !!launch?.shared;
@@ -335,28 +269,98 @@ export class Card {
     this.done = false;
     this.solve = null;
     this.reached = resume?.reached ? { ms: resume.elapsed, res: null } : null;
-    this.interacted = !!resume;
+    this.began = resume ? -1 : null;
+    this.resumedAt = resume?.elapsed ?? 0;
     this.mistakes = resume?.mistakes ?? 0;
     this.hints = resume?.hints ?? 0;
     this.hint.close();
     this.clock.reset(resume?.elapsed ?? 0, this.active);
     if (this.active) this.play.start();
-    this.el.classList.remove('is-solved', 'is-failed', 'is-skipped');
+    this.el.classList.remove('is-solved', 'is-failed', 'is-skipped', 'is-back');
     this.stage.inert = false;
-    this.livesEl.hidden = true;
-    this.livesEl.dataset['left'] = '';
+    this.history.clear();
+    this.deal(resume?.state);
+    this.opts.onMount?.(this);
+  }
+
+  /** Lay out the header and footer of the current run, and its board (from `saved` if any). */
+  private deal(saved: unknown) {
+    // The rule stays under the title until the game's first solve.
+    this.head.reset(this.mistakes, !stats(this.def.id).solved);
     this.foot.replaceChildren(this.statusEl, h('div', { class: 'actions' }, this.def.undo ? this.undoBtn : null, this.controlsEl));
     this.syncLevelSel();
-    this.syncMistakes();
     this.tick();
-
-    this.history.clear();
     this.listen?.abort();
     this.listen = new AbortController();
     // Drags can end outside the board; the move is in the state shortly after the pointer lifts.
     if (this.def.undo) window.addEventListener('pointerup', () => this.active && this.queueTrack(), { signal: this.listen.signal });
-    this.createInstance(resume?.state);
-    this.opts.onMount?.(this);
+    this.createInstance(saved);
+  }
+
+  /** A puzzle was dealt on this card (its board may be unloaded for now). */
+  get dealt() {
+    return this.mounted || !!this.kept;
+  }
+
+  /** Put the board on the card: a first deal, or back as it was before `unload()`. */
+  load() {
+    if (this.mounted) return;
+    const kept = this.kept;
+    if (!kept) return this.mount();
+    this.kept = null;
+    this.mounted = true;
+    if ('parts' in kept) {
+      this.el.classList.add('is-back'); // no pop, no win animation the second time
+      this.el.replaceChildren(...kept.parts);
+      this.resize.observe(this.stage);
+      if (this.root) this.resize.observe(this.root);
+      this.fit();
+      return;
+    }
+    // Same puzzle, clock, mistakes, hints and undo history: only the board has to be built again.
+    this.build();
+    this.deal(kept.state);
+  }
+
+  /**
+   * Far from the screen: free the game and empty the card, which keeps its height so the feed doesn't
+   * jump. `load()` brings back an unfinished puzzle from its state, and a finished one as a still.
+   */
+  unload() {
+    if (!this.mounted || this.active) return;
+    // Not saved here: leaving the card did, and another card of this game may have saved since.
+    clearTimeout(this.saveTimer);
+    this.hint.close();
+    clearTimeout(this.advanceTimer);
+    clearTimeout(this.trackTimer);
+    this.listen?.abort();
+    this.resize.disconnect();
+    if (this.done) {
+      if (this.root) {
+        const still = stillOf(this.root);
+        this.root.replaceWith(still);
+        this.root = still;
+      }
+      this.kept = { parts: [...this.el.childNodes] };
+    } else {
+      this.kept = { state: this.snapshot() };
+      this.root = null;
+      for (const el of [this.stage, this.foot, this.controlsEl]) el.replaceChildren(); // let go of the board
+    }
+    this.inst.destroy?.();
+    this.inst = {};
+    this.igen++;
+    this.mounted = false;
+    this.el.replaceChildren();
+  }
+
+  /** The game's progress, or undefined if it can't be saved. */
+  private snapshot(): unknown {
+    try {
+      return this.inst.snapshot?.();
+    } catch {
+      return undefined;
+    }
   }
 
   /** Build the game in a fresh root, restoring `saved` (a resume or an undo). Keeps time and mistakes. */
@@ -385,14 +389,13 @@ export class Card {
         mistake: () => {
           if (!live()) return;
           this.mistakes++;
-          this.syncMistakes();
-          bump(this.mistakesEl);
+          this.head.mistakes(this.mistakes);
         },
         touch: () => {
-          if (live()) this.interacted = true;
+          if (live()) this.begin();
         },
         lives: (left, max) => {
-          if (igen === this.igen && !zen) this.syncLives(left, max);
+          if (igen === this.igen && !zen) this.head.lives(left, max);
         },
         status: (t) => {
           if (igen === this.igen) this.statusEl.textContent = t;
@@ -403,14 +406,20 @@ export class Card {
       }) || {};
     this.hint.button.hidden = (!this.inst.hint && !this.inst.check) || !!this.opts.rush;
     // Any pointer interaction inside the stage counts as starting; progress is saved shortly after.
-    root.addEventListener('pointerdown', () => (this.interacted = true), { capture: true });
+    root.addEventListener('pointerdown', () => this.begin(), { capture: true });
     root.addEventListener('pointerup', () => this.queueSave());
     root.addEventListener('keyup', () => this.queueSave());
     root.addEventListener('click', () => this.queueTrack());
     this.resize.observe(root);
     this.fit();
     if (this.active) this.inst.activate?.();
+    this.nameCells();
     this.track();
+  }
+
+  private nameCells() {
+    this.names?.destroy();
+    this.names = this.active && !this.done && this.root ? new CellNames(this.root) : null;
   }
 
   private queueTrack() {
@@ -433,14 +442,14 @@ export class Card {
     this.track(); // a move that settled after an animation may not be recorded yet
     const prev = this.history.undo();
     if (!prev) return;
-    this.interacted = true;
+    this.begin();
     this.createInstance(prev.state);
     this.queueSave();
   }
 
   /** Re-sync the level label without regenerating (e.g. auto→manual elsewhere). */
   refreshLevelLabel() {
-    this.syncLevelSel();
+    if (this.dealt) this.syncLevelSel();
   }
 
   private queueSave() {
@@ -453,12 +462,7 @@ export class Card {
   persist() {
     clearTimeout(this.saveTimer);
     if (!this.mounted || this.done || !this.interacted || this.opts.rush) return;
-    let state: unknown;
-    try {
-      state = this.inst.snapshot?.();
-    } catch {
-      state = undefined;
-    }
+    const state = this.snapshot();
     putSave(
       this.saveId,
       {
@@ -470,10 +474,16 @@ export class Card {
         state,
         at: Date.now(),
         locale: wordLocale(),
+        ...(this.def.genVersion ? { gen: this.def.genVersion } : {}),
         ...(this.reached ? { reached: true as const } : {}),
       },
       this.slot,
     );
+  }
+
+  /** The player's first move. */
+  private begin() {
+    this.began ??= Math.round(this.time());
   }
 
   /** Milliseconds played on this puzzle. */
@@ -484,13 +494,15 @@ export class Card {
   setActive(on: boolean) {
     if (on === this.active) return;
     this.active = on;
-    if (!this.mounted) this.mount();
+    this.load();
     if (on && !this.done) {
       this.clock.start();
       this.play.start();
       this.fit();
       this.inst.activate?.();
+      this.nameCells();
     } else if (!on) {
+      this.nameCells(); // stops
       this.hint.close();
       this.persist();
       this.clock.stop();
@@ -506,7 +518,7 @@ export class Card {
   }
 
   tick() {
-    this.timerEl.textContent = fmtTime(this.time());
+    this.head.time(this.time());
   }
 
   onKey(e: KeyboardEvent): boolean {
@@ -519,7 +531,7 @@ export class Card {
     }
     const handled = this.inst.onKey?.(e) ?? false;
     if (handled) {
-      this.interacted = true;
+      this.begin();
       this.queueSave();
     }
     return handled;
@@ -529,82 +541,32 @@ export class Card {
   private reach() {
     if (this.reached) return;
     const ms = Math.round(this.time());
-    const res = this.recordResult('solved', ms);
+    const res = recordRun(this.run, 'solved', ms);
     this.reached = { ms, res };
     this.syncLevelSel();
     this.queueSave();
     if (!getProfile().zen && celebrate(res)) confettiOver(this.stage, res);
   }
 
-  private recordResult(o: Outcome, ms: number) {
-    const daily = this.opts.daily;
-    // A rush puzzle reports to its run only: nothing goes into the game's stats.
-    const res = (this.opts.rush ? noRecord : record)(
-      this.def.id,
-      {
-        d: this.level,
-        o,
-        ms,
-        m: this.mistakes,
-        ...(this.hints ? { hn: this.hints } : {}),
-        ...(this.shared ? { sh: true as const } : {}),
-        ...(daily ? { dy: true as const } : {}),
-        ...(this.opts.pack ? { pk: true as const } : {}),
-        ...(this.opts.lab && !this.shared && !daily && !this.opts.pack ? { lb: true as const } : {}),
-      },
-      this.def.par(this.level) * 1000,
-    );
-    telemetry.track('puzzle.result', {
-      ...this.trackAttrs(),
-      'puzzle.outcome': o,
-      'puzzle.duration_ms': ms,
-      'puzzle.mistakes': this.mistakes,
-      'puzzle.hints': this.hints,
-      'puzzle.auto_level': !this.opts.lab && !this.shared && !prefs(this.def.id).manual,
-      'puzzle.personal_best': !!res.best,
-      'puzzle.first_clear': o === 'solved' && 'prevBest' in res && res.prevBest == null,
-      'puzzle.level_change': res.levelChange ? res.levelChange.to - res.levelChange.from : 0,
-    });
-    if (daily) recordDaily(daily.date, daily.level, daily.index, o, ms, this.mistakes);
-    if (this.opts.pack && o === 'solved')
-      res.stars = finishPack(this.def.id, this.opts.pack, { ms, parMs: this.def.par(this.level) * 1000, m: this.mistakes, hn: this.hints });
-    return res;
+  /** This run, as the stats and telemetry see it. */
+  private get run(): Run {
+    const { def, level, seed, shared, opts, mistakes, hints, began } = this;
+    return { def, level, seed, shared, opts, mistakes, hints, began };
   }
 
-  private trackAttrs() {
-    return {
-      'puzzle.id': this.def.id,
-      'puzzle.difficulty': this.level,
-      'puzzle.difficulty_name': LEVEL_IDS[this.level],
-      'puzzle.mode': this.opts.rush
-        ? 'rush'
-        : this.opts.daily
-          ? 'daily'
-          : this.opts.pack
-            ? 'pack'
-            : this.opts.lab
-              ? 'lab'
-              : this.shared
-                ? 'shared'
-                : 'feed',
-    };
+  /** The card is leaving the screen: report it once per puzzle, even one only flicked past. */
+  seen() {
+    if (!this.mounted || this.seenGen === this.gen) return;
+    this.seenGen = this.gen;
+    trackShown(this.run, Math.round(this.time()) - this.resumedAt, this.done);
   }
 
-  /**
-   * The feed scrolled away from this puzzle before it ended. Reported once per puzzle as `puzzle.leave`
-   * (the card stays playable, so it isn't a `puzzle.result`). Cards only flicked past (pristine) don't count.
-   */
+  /** The feed scrolled away from this card. A puzzle that was started, or looked at for a while, was left. */
   left() {
-    if (!this.mounted || this.done || this.reached || this.pristine || this.leftGen === this.gen) return;
+    this.seen();
+    if (!this.mounted || this.done || this.reached || this.pristine) return;
+    recordLeft(this.run, Math.round(this.time()), this.leftGen !== this.gen);
     this.leftGen = this.gen;
-    // Feed puzzles (not Games-tab, daily or shared ones) teach the feed the player's taste.
-    if (this.interacted && !this.opts.lab && !this.opts.daily && !this.shared) recordLeave(this.def.id);
-    telemetry.track('puzzle.leave', {
-      ...this.trackAttrs(),
-      'puzzle.started': this.interacted,
-      'puzzle.duration_ms': Math.round(this.time()),
-      'puzzle.mistakes': this.mistakes,
-    });
   }
 
   private finish(result: Outcome) {
@@ -623,7 +585,7 @@ export class Card {
     this.tick();
 
     // A resumed run that had already reached its goal has no outcome in memory: skip the record line.
-    const res: RecordOutcome = early ? (early.res ?? {}) : this.recordResult(o, ms);
+    const res: RecordOutcome = early ? (early.res ?? {}) : recordRun(this.run, o, ms);
     if (this.opts.rush) return this.opts.rush(o);
     this.syncLevelSel();
     const known = !early || !!early.res;
@@ -692,14 +654,5 @@ export class Card {
   }
 }
 
-const noRecord = (): RecordOutcome => ({});
-
 /** Ctrl+Z / Cmd+Z: the card's Undo (games with `def.undo`). */
 export const isUndoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z';
-
-/** Replay the little "bump" animation on a counter that just went up. */
-function bump(el: HTMLElement) {
-  el.classList.remove('bump');
-  void el.offsetWidth; // restart the CSS animation
-  el.classList.add('bump');
-}

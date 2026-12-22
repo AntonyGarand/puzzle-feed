@@ -426,6 +426,16 @@
     animation: none;
   }
 }
+/* Scrolled back to a finished card: the result is simply there, without replaying its entrance. */
+.card.is-back :is(.puzzle, .win, .win *) {
+  animation: none;
+}
+.card.is-back .win-check {
+  stroke-dashoffset: 0;
+}
+.card.is-back .win-advance {
+  display: none;
+}
 .card.is-skipped .stage {
   opacity: 0.35;
 }
@@ -499,6 +509,15 @@
   align-items: center;
   gap: 4px 6px;
 }
+/* Narrow phones: three buttons fill the footer, and the panel already says how it went. */
+@media (max-width: 374px) {
+  .card:is(.is-solved, .is-failed) .card-foot .status.result {
+    display: none;
+  }
+  .card:is(.is-solved, .is-failed) .card-foot .actions {
+    margin-left: auto;
+  }
+}
 .status.result strong {
   padding: 2px 10px;
   border: var(--bw) solid var(--ink);
@@ -522,9 +541,10 @@
   padding: 0 6px;
   border-radius: 4px;
 }
+/* Boards have rows of their own (a nonogram's clues): this .row is for the pages and sheets. */
 .actions,
 .controls,
-.row {
+.row:where(:not(.puzzle *)) {
   display: flex;
   align-items: center;
   gap: 8px;
