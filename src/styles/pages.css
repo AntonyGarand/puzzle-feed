@@ -177,6 +177,10 @@ td a:hover {
   border-top: 2px solid var(--ink);
   flex-wrap: wrap;
 }
+/* The title is tilted and has a shadow: keep the first divider clear of it. */
+.page h1 + .setting {
+  margin-top: 22px;
+}
 .setting > div:first-child {
   flex: 1;
   min-width: 180px;
