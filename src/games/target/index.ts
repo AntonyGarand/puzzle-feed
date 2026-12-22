@@ -1,58 +1,8 @@
 import { L, P } from '../../core/i18n';
-import type { Rng } from '../../core/rng';
-import { byLevel, type Difficulty, type Hint, type PuzzleDef } from '../../core/types';
+import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { h, pad, restartBtn, shake, undoBtn } from '../../ui/dom';
+import { apply, generate, OPS as allOps, type Op } from './gen';
 import './style.css';
-
-type Op = '+' | '−' | '×' | '÷';
-
-function apply(a: number, op: Op, b: number): number | null {
-  switch (op) {
-    case '+':
-      return a + b;
-    case '−':
-      return a - b > 0 ? a - b : null;
-    case '×':
-      return a * b;
-    case '÷':
-      return b !== 0 && a % b === 0 ? a / b : null;
-  }
-}
-
-function generate(d: Difficulty, r: Rng) {
-  const count = byLevel(d, [3, 4, 4, 5, 5]);
-  const max = byLevel(d, [9, 10, 12, 13, 25]);
-  const ops: Op[] = byLevel<Op[]>(d, [
-    ['+', '−'],
-    ['+', '−', '×'],
-    ['+', '−', '×', '÷'],
-    ['+', '−', '×', '÷'],
-    ['+', '−', '×', '÷'],
-  ]);
-  const cap = byLevel(d, [40, 100, 200, 400, 999]);
-  for (let tries = 0; tries < 500; tries++) {
-    const nums = Array.from({ length: count }, () => r.int(1, max));
-    const items = [...nums];
-    let ok = true;
-    while (items.length > 1) {
-      const i = r.int(0, items.length - 1);
-      const a = items.splice(i, 1)[0];
-      const j = r.int(0, items.length - 1);
-      const b = items.splice(j, 1)[0];
-      const op = r.pick(ops);
-      const v = apply(Math.max(a, b), op, Math.min(a, b));
-      if (v == null || v > cap) {
-        ok = false;
-        break;
-      }
-      items.push(v);
-    }
-    const target = items[0];
-    if (!ok || nums.includes(target) || target < 10) continue;
-    return { nums, target, ops };
-  }
-  return { nums: [2, 3, 4], target: 14, ops: ['+', '−', '×', '÷'] as Op[] };
-}
 
 export const target: PuzzleDef = {
   id: 'target',
@@ -60,6 +10,7 @@ export const target: PuzzleDef = {
     return L('Target', 'Cible');
   },
   category: 'numbers',
+  genVersion: 2,
   get rules() {
     return L('Combine every number to hit the target.', 'Combinez tous les nombres pour atteindre la cible.');
   },
@@ -98,11 +49,10 @@ export const target: PuzzleDef = {
       L('Keep a small number for a final + or − adjustment.', 'Gardez un petit nombre pour un ajustement final avec + ou −.'),
     ],
   }),
-  par: (d) => byLevel(d, [25, 40, 60, 90, 120]),
+  par: (d) => byLevel(d, [25, 40, 75, 100, 150]),
   create(ctx) {
     const { root, rng, difficulty } = ctx;
     const { nums, target: goal } = generate(difficulty, rng);
-    const allOps: Op[] = ['+', '−', '×', '÷'];
     type Chip = { id: number; v: number };
     let nextId = 0;
     const initial = (): Chip[] => nums.map((v) => ({ id: nextId++, v }));
@@ -217,7 +167,7 @@ export const target: PuzzleDef = {
     render();
 
     // ---- Guide ----
-    type Node = { id: number; v: number; expr: string; leaf: boolean };
+    type Node = { id: number; v: number };
     type Step = { a: Node; op: Op; b: Node; v: number };
     /** A sequence of merges reaching the goal; the first one may be pinned to a chip and an operator. */
     const plan = (first?: number | null, firstOp?: Op | null): Step[] | null => {
@@ -230,7 +180,7 @@ export const target: PuzzleDef = {
               if (!steps.length && firstOp && o !== firstOp) continue;
               const v = apply(a.v, o, b.v);
               if (v == null) continue;
-              const node: Node = { id: -1, v, expr: `(${a.expr} ${o} ${b.expr})`, leaf: false };
+              const node: Node = { id: -1, v };
               const found = go([...list.filter((x) => x !== a && x !== b), node], [...steps, { a, op: o, b, v }]);
               if (found) return found;
             }
@@ -238,7 +188,7 @@ export const target: PuzzleDef = {
         return null;
       };
       return go(
-        chips.map((c) => ({ id: c.id, v: c.v, expr: String(c.v), leaf: true })),
+        chips.map((c) => ({ id: c.id, v: c.v })),
         [],
       );
     };
@@ -305,17 +255,19 @@ export const target: PuzzleDef = {
       }
       const s = p[0];
       const last = p.length === 1;
-      const whole = `${p[p.length - 1].a.expr} ${p[p.length - 1].op} ${p[p.length - 1].b.expr}`.replace(/^\((.*)\)$/, '$1');
+      // One merge only: the numbers it leaves behind can still make the target, and the rest is up to the player.
+      const rest = [s.v, ...chips.filter((c) => c.id !== s.a.id && c.id !== s.b.id).map((c) => c.v)];
+      const others = `${rest.slice(0, -1).join(', ')} ${L('and', 'et')} ${rest[rest.length - 1]}`;
       if (sel == null)
         return {
-          text: history.length
+          text: last
             ? L(
-                `Next: ${s.a.v} ${s.op} ${s.b.v} = ${s.v}. Tap the ${s.a.v} to start that merge.`,
-                `Ensuite : ${s.a.v} ${s.op} ${s.b.v} = ${s.v}. Touchez le ${s.a.v} pour commencer cette fusion.`,
+                `Two numbers left: ${s.a.v} ${s.op} ${s.b.v} = ${goal}, the target. Tap the ${s.a.v} to start that merge.`,
+                `Il reste deux nombres : ${s.a.v} ${s.op} ${s.b.v} = ${goal}, la cible. Touchez le ${s.a.v} pour commencer cette fusion.`,
               )
             : L(
-                `Work backwards from ${goal}: ${whole} = ${goal} uses every number once. Start by tapping the ${s.a.v}.`,
-                `Partez de la cible ${goal} : ${whole} = ${goal} utilise chaque nombre une fois. Commencez par toucher le ${s.a.v}.`,
+                `Keep ${goal} in mind, one merge at a time. After ${s.a.v} ${s.op} ${s.b.v} = ${s.v}, the numbers ${others} can still make it. Tap the ${s.a.v}.`,
+                `Gardez ${goal} en tête, une fusion à la fois. Après ${s.a.v} ${s.op} ${s.b.v} = ${s.v}, les nombres ${others} peuvent encore le donner. Touchez le ${s.a.v}.`,
               ),
           why: [goalEl],
           at: [chipEl(s.a.id)],
