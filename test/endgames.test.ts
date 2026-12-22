@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { LEVELS } from '../src/core/types';
-import { outOfReach } from '../src/games/flood/index';
+import { outOfReach } from '../src/games/flood/rules';
 import { pairs } from '../src/games/pairs/index';
 import { genGems, ROCK, slide, solveGems } from '../src/games/gems/gen';
 import { stranded } from '../src/games/collapse/gen';
