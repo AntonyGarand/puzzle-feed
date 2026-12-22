@@ -46,6 +46,20 @@
     <meta name="apple-mobile-web-app-title" content="puzzles" />
     <meta name="mobile-web-app-capable" content="yes" />
     <script>
+      // First paint (the outline in #app, before the app's code runs): the player's theme, as applyTheme() in
+      // src/main.ts sets it, and no card outline on the pages that aren't a game.
+      (function () {
+        var root = document.documentElement;
+        if (!/^\/(play\/|game\/|lab\/|s\/|$)/.test(location.pathname)) root.classList.add('boot-page');
+        try {
+          var p = JSON.parse(localStorage.getItem('puzzle-feed:v1') || '{}');
+          if (p.theme && p.theme !== 'system') root.dataset.theme = p.theme === 'light' ? 'light' : 'dark';
+          if (p.theme === 'oled') root.dataset.oled = '';
+          if (p.style && p.style !== 'neo') root.dataset.style = p.style;
+        } catch (e) {}
+      })();
+    </script>
+    <script>
       // Plausible pageviews -> stats.garand.dev (own site + "garand.dev" rollup).
       // Opt out: Settings > Anonymous stats (puzzle-feed:analytics-off), or localStorage.plausible_ignore = "true".
       (function () {
@@ -77,7 +91,25 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- Outline of the header and a card, painted while the app loads (styles: shell.css); src/main.ts replaces it. -->
+      <header class="top">
+        <a class="brand" href="/"
+          ><span class="logo"><i></i><i></i><i></i><i></i></span>puzzle feed</a
+        >
+        <div class="tabs" aria-hidden="true">
+          <span class="tab boot-tab"></span><span class="tab boot-tab"></span><span class="tab boot-tab"></span
+          ><span class="tab boot-tab"></span><span class="tab boot-tab"></span>
+        </div>
+      </header>
+      <main class="feed boot" aria-busy="true">
+        <article class="card" aria-hidden="true">
+          <header class="card-head"><span class="boot-title"></span><span class="boot-meta"></span></header>
+          <div class="stage"><div class="boot-board"></div></div>
+          <footer class="card-foot"></footer>
+        </article>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
