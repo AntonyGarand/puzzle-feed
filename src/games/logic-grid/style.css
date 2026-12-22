@@ -32,6 +32,11 @@
 [data-puzzle='logic-grid'] .lg-rl {
   font-size: calc(var(--board) * 0.05);
 }
+[data-puzzle='logic-grid'] .lg-draw {
+  width: 1.15em;
+  height: 1.15em;
+  fill: var(--fg);
+}
 [data-puzzle='logic-grid'] .lg-v {
   line-height: 1;
 }
@@ -121,11 +126,14 @@
   vertical-align: -0.05em;
   border-width: 1.5px;
 }
+/* May stick out of a board shrunk to fit, so the names still fit their keys. */
 [data-puzzle='logic-grid'] .lg-pad {
+  display: flex;
+  justify-content: center;
   width: 100%;
 }
 [data-puzzle='logic-grid'] .lg-pad .pad {
-  width: 100%;
+  flex: none;
 }
 [data-puzzle='logic-grid'] .key.lg-k {
   font-size: 22px;

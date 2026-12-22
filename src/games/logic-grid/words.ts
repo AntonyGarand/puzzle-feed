@@ -6,7 +6,7 @@ import type { Clue } from './gen';
 
 /** One value of an attribute: its icon and its phrases (subject, predicate, negated predicate, bare word). */
 interface Val {
-  /** Emoji, or '' for names (shown as text). */
+  /** Emoji, or '' for names (shown as text). The chess pawn is in text style, to follow the theme's text colour. */
   ic: string;
   /** Palette index for colours. */
   col?: number;
@@ -95,7 +95,7 @@ const GROUPS: Group[] = [
     name: () => L('Hobby', 'Loisir'),
     vals: (
       [
-        ['♟️', 'the chess player', 'plays chess', 'doesn’t play chess', 'chess', 'joue aux échecs', 'ne joue pas aux échecs', 'les échecs'],
+        ['♟︎', 'the chess player', 'plays chess', 'doesn’t play chess', 'chess', 'joue aux échecs', 'ne joue pas aux échecs', 'les échecs'],
         [
           '🎸',
           'the guitarist',

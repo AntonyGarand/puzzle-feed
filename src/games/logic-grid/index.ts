@@ -1,10 +1,18 @@
 import './style.css';
 import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
-import { board, clearBtn, h, PALETTE, pad, ruleBreaks } from '../../ui/dom';
+import { board, clearBtn, h, PALETTE, pad, ruleBreaks, s } from '../../ui/dom';
 import { generateDeduct } from './gen';
 import { clueState, dupes, findFix, isSolved, itemIn, levelOf, nextStep, placed, restore } from './rules';
 import { aFr, cap, clueTexts, MARK, pickGroups, plain, valOf, wordOf as wordIn } from './words';
+
+/** Row icons drawn in the text colour: as emoji, the person and the paws are dark shapes that vanish on a dark board. */
+const DRAWN: Record<string, string> = {
+  '👤': 'M50 8a21 21 0 1 1 0 42a21 21 0 1 1 0-42M10 94c0-24 16-38 40-38s40 14 40 38Z',
+  '🐾': 'M50 48c15 0 29 17 29 30c0 9-7 13-15 13c-6 0-9-3-14-3s-8 3-14 3c-8 0-15-4-15-13c0-13 14-30 29-30M14 34a9 12 0 1 0 18 0a9 12 0 1 0-18 0M31 17a9 13 0 1 0 18 0a9 13 0 1 0-18 0M52 17a9 13 0 1 0 18 0a9 13 0 1 0-18 0M69 34a9 12 0 1 0 18 0a9 12 0 1 0-18 0',
+};
+const rowIcon = (ic: string) =>
+  DRAWN[ic] ? s('svg', { viewBox: '0 0 100 100', class: 'lg-draw', 'aria-hidden': 'true' }, s('path', { d: DRAWN[ic] })) : ic;
 
 export const logicGrid: PuzzleDef = {
   id: 'logic-grid',
@@ -13,7 +21,6 @@ export const logicGrid: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  offByDefault: true,
   get rules() {
     return L('Use the clues to find who has what in each house.', 'Trouvez qui a quoi dans chaque maison grâce aux indices.');
   },
@@ -88,7 +95,7 @@ export const logicGrid: PuzzleDef = {
     for (let p = 0; p < n; p++) grid.append(h('div', { class: 'lg-hd' }, String(p + 1)));
     const cellEls: HTMLButtonElement[] = [];
     for (let g = 0; g < K; g++) {
-      grid.append(h('div', { class: 'lg-rl', title: groups[g].name(), 'aria-label': groups[g].name() }, groups[g].ic));
+      grid.append(h('div', { class: 'lg-rl', title: groups[g].name(), 'aria-label': groups[g].name() }, rowIcon(groups[g].ic)));
       for (let p = 0; p < n; p++) {
         const i = g * n + p;
         const el = h('button', { type: 'button', class: 'cell', 'aria-label': `${groups[g].name()} ${p + 1}`, onclick: () => select(i) });
