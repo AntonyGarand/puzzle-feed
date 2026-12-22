@@ -1,104 +1,10 @@
 import { L, P } from '../../core/i18n';
 import { byLevel, type Hint, type PuzzleDef } from '../../core/types';
 import { board, clearBtn, h, ruleBreaks } from '../../ui/dom';
+import { genNonogram, lineSolve, runs } from './gen';
 import './style.css';
 
-const runs = (line: boolean[]) => {
-  const out: number[] = [];
-  let k = 0;
-  for (const v of line) {
-    if (v) k++;
-    else if (k) {
-      out.push(k);
-      k = 0;
-    }
-  }
-  if (k) out.push(k);
-  return out;
-};
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/**
- * Every way to place `clue`'s blocks in a line that agrees with `st` (1 filled, 2 ✕, 0 unknown),
- * folded into "always filled" / "always empty" per cell. Null when nothing fits.
- */
-function lineSolve(clue: number[], st: number[]): { fill: boolean[]; empty: boolean[]; ways: number } | null {
-  const n = st.length;
-  const fill = new Array<boolean>(n).fill(true);
-  const empty = new Array<boolean>(n).fill(true);
-  const cur = new Array<boolean>(n).fill(false);
-  let ways = 0;
-  const rec = (b: number, from: number) => {
-    if (b === clue.length) {
-      for (let i = from; i < n; i++) if (st[i] === 1) return;
-      ways++;
-      for (let i = 0; i < n; i++) {
-        if (!cur[i]) fill[i] = false;
-        else empty[i] = false;
-      }
-      return;
-    }
-    const len = clue[b];
-    for (let s = from; s + len <= n; s++) {
-      if (s > from && st[s - 1] === 1) break;
-      let ok = true;
-      for (let i = s; i < s + len && ok; i++) ok = st[i] !== 2;
-      if (!ok || st[s + len] === 1) continue;
-      for (let i = s; i < s + len; i++) cur[i] = true;
-      rec(b + 1, s + len + 1);
-      for (let i = s; i < s + len; i++) cur[i] = false;
-    }
-  };
-  rec(0, 0);
-  return ways ? { fill, empty, ways } : null;
-}
-
-/**
- * A full picture that fits every clue and agrees with `st` (1 filled, 2 ✕, 0 unknown), by line
- * deductions plus guesses (trying `prefer` first). `capped`: ran out of budget, so null means "don't know".
- */
-function solveGrid(n: number, rowClues: number[][], colClues: number[][], st: number[], prefer: boolean[], budget: number) {
-  let nodes = 0;
-  let capped = false;
-  const rec = (g: number[]): boolean[] | null => {
-    if (++nodes > budget) {
-      capped = true;
-      return null;
-    }
-    for (let changed = true; changed;) {
-      changed = false;
-      for (const isRow of [true, false])
-        for (let k = 0; k < n; k++) {
-          const ix = Array.from({ length: n }, (_, j) => (isRow ? k * n + j : j * n + k));
-          const line = ix.map((i) => g[i]);
-          if (!line.includes(0)) {
-            if (!same(runs(line.map((v) => v === 1)), (isRow ? rowClues : colClues)[k])) return null;
-            continue;
-          }
-          const res = lineSolve((isRow ? rowClues : colClues)[k], line);
-          if (!res) return null;
-          ix.forEach((i, j) => {
-            if (g[i]) return;
-            if (res.fill[j]) g[i] = 1;
-            else if (res.empty[j]) g[i] = 2;
-            else return;
-            changed = true;
-          });
-        }
-    }
-    const i = g.indexOf(0);
-    if (i < 0) return g.map((v) => v === 1);
-    for (const v of prefer[i] ? [1, 2] : [2, 1]) {
-      const h2 = g.slice();
-      h2[i] = v;
-      const got = rec(h2);
-      if (got || capped) return got;
-    }
-    return null;
-  };
-  const pic = rec(st.slice());
-  return { pic, capped: !pic && capped };
-}
 
 export const nonogram: PuzzleDef = {
   id: 'nonogram',
@@ -107,6 +13,7 @@ export const nonogram: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
+  genVersion: 2,
   get rules() {
     return L('Clues are runs of filled tiles. Drag to paint.', 'Les indices donnent les blocs pleins. Glissez pour peindre.');
   },
@@ -145,18 +52,12 @@ export const nonogram: PuzzleDef = {
       L('Mark cells you know are empty with ✕ so you don’t lose track.', 'Marquez d’un ✕ les cases vides pour ne pas vous perdre.'),
     ],
   }),
-  par: (d) => byLevel(d, [30, 50, 90, 150, 280]),
+  par: (d) => byLevel(d, [30, 55, 110, 170, 280]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;
-    const n = byLevel(d, [5, 5, 7, 8, 10]);
-    const density = byLevel(d, [0.66, 0.56, 0.58, 0.56, 0.56]);
-    let sol: boolean[];
-    do sol = Array.from({ length: n * n }, () => rng.chance(density));
-    while (sol.filter(Boolean).length < n);
+    const { n, sol, rowClues, colClues } = genNonogram(d, rng);
     const row = (g: boolean[], r: number) => g.slice(r * n, r * n + n);
     const col = (g: boolean[], c: number) => Array.from({ length: n }, (_, r) => g[r * n + c]);
-    const rowClues = Array.from({ length: n }, (_, r) => runs(row(sol, r)));
-    const colClues = Array.from({ length: n }, (_, c) => runs(col(sol, c)));
 
     // 0 empty, 1 filled, 2 marked
     const st = new Array<number>(n * n).fill(0);
@@ -289,19 +190,11 @@ export const nonogram: PuzzleDef = {
       }),
     );
 
-    /** Cells that disagree with picture `p`: filled where it's empty, or ✕ where it's filled. */
-    const wrongFor = (p: boolean[], i: number) => (st[i] === 1 && !p[i]) || (st[i] === 2 && p[i]);
-    /** A picture the board can still reach: the stored one when it fits, else one found by search (memoised). */
-    let memo: { key: string; pic: boolean[] | null; capped: boolean } | null = null;
-    const target = () => {
-      if (!st.some((_, i) => wrongFor(sol, i))) return { pic: sol, capped: false };
-      const key = st.join('');
-      if (memo?.key !== key) memo = { key, ...solveGrid(n, rowClues, colClues, st, sol, 400) };
-      return memo;
-    };
+    /** Cells that disagree with the picture: filled where it's empty, or ✕ where it's filled. */
+    const wrong = (i: number) => (st[i] === 1 && !sol[i]) || (st[i] === 2 && sol[i]);
     const lineName = (isRow: boolean, k: number) =>
       isRow ? L(`Row ${k + 1}`, `La rangée ${k + 1}`) : L(`Column ${k + 1}`, `La colonne ${k + 1}`);
-    /** Filled or ✕ cells that a line's clue can't accept, else ones that rule out every picture. */
+    /** Filled or ✕ cells that a line's clue can't accept, else ones the picture (the only one that fits) rules out. */
     const check = (): Hint | null => {
       if (done) return null;
       const fix = (i: number, text: string, why: Element[]): Hint => ({
@@ -321,7 +214,7 @@ export const nonogram: PuzzleDef = {
           const clue = (isRow ? rowClues : colClues)[k];
           const line = ix.map((i) => st[i]);
           if (lineSolve(clue, line)) continue;
-          const i = ix.find((x) => wrongFor(sol, x)) ?? ix.find((x) => st[x])!;
+          const i = ix.find(wrong) ?? ix.find((x) => st[x])!;
           const name = lineName(isRow, k);
           const cl = clue.length ? clue.join(' ') : '0';
           const over = line.filter((v) => v === 1).length > clue.reduce((a, b) => a + b, 0);
@@ -339,9 +232,8 @@ export const nonogram: PuzzleDef = {
             [(isRow ? rowEls : colEls)[k]],
           );
         }
-      const t = target();
-      if (t.pic || t.capped) return null;
-      const i = st.findIndex((_, x) => wrongFor(sol, x));
+      const i = st.findIndex((_, x) => wrong(x));
+      if (i < 0) return null;
       return fix(
         i,
         st[i] === 1
@@ -360,7 +252,7 @@ export const nonogram: PuzzleDef = {
     type Kind = 'zero' | 'fit' | 'overlap' | 'done' | 'fill' | 'empty';
     let last: Kind | undefined;
     const used = new Map<Kind, number>();
-    /** The next line deduction for the guide, from the clues and the cells already filled or marked. */
+    /** The next line deduction for the guide, from the clues and the cells already filled or marked. There's always one (see gen.ts). */
     const hint = (): Hint | null => {
       if (done) return null;
       const found: { kind: Kind; row: boolean; k: number; clue: number[]; ix: number[]; v: number; ways: number }[] = [];
@@ -397,36 +289,7 @@ export const nonogram: PuzzleDef = {
       const rank = (k: Kind) => ((used.get(k) ?? 0) + (k === last ? 1 : 0)) * order.length + order.indexOf(k);
       found.sort((a, b) => rank(a.kind) - rank(b.kind) || b.ix.length - a.ix.length);
       const f = found[0];
-      if (!f) {
-        // Nothing a single line decides: lean on the picture's solution, honestly.
-        const pic = target().pic ?? sol;
-        const i = st.findIndex((v, j) => v === 0 && pic[j]);
-        if (i < 0) {
-          // Only stray cells left (the search gave up on this board): clear one.
-          const w = st.findIndex((_, j) => wrongFor(pic, j));
-          if (w < 0) return null;
-          return {
-            text: L('This cell isn’t part of the picture: clear it.', 'Cette case ne fait pas partie de l’image : effacez-la.'),
-            at: [cells[w]],
-            play: () => {
-              set(w, 0);
-              watch(false);
-            },
-          };
-        }
-        last = undefined;
-        return {
-          text: L(
-            'No single line decides more right now. This cell belongs to the picture: filling it fits both its row and its column.',
-            'Aucune ligne seule n’en dit plus pour l’instant. Cette case fait partie de l’image : la remplir convient à sa rangée comme à sa colonne.',
-          ),
-          at: [cells[i]],
-          play: () => {
-            set(i, 1);
-            watch();
-          },
-        };
-      }
+      if (!f) return null;
       last = f.kind;
       used.set(f.kind, (used.get(f.kind) ?? 0) + 1);
       const name = f.row ? L(`Row ${f.k + 1}`, `La rangée ${f.k + 1}`) : L(`Column ${f.k + 1}`, `La colonne ${f.k + 1}`);
