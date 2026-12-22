@@ -4,20 +4,13 @@ import { board, h, PALETTE, restartBtn, s, shake, undoBtn } from '../../ui/dom';
 import { mark, svgMark } from '../../ui/symbols';
 import { int, keyDir, type Dir } from '../../kits/move/kit';
 import { stepper } from '../../kits/move/pushgen';
-import { applyMove, estimate, generateWorms, isHome, loneTables, occupancy, solveWorms, type WormSpec } from './gen';
+import { applyMove, estimate, generateWorms, isHome, loneTables, occupancy, solveWorms } from './gen';
+import { SPECS } from './specs';
 import './style.css';
 
 /** Worm colours (p8 is the game's tone, used for selection marks). */
 const SYM = [0, 1, 6, 4];
 const TONES = SYM.map((k) => PALETTE[k]);
-
-const SPECS: [WormSpec, WormSpec, WormSpec, WormSpec, WormSpec] = [
-  { w: 5, h: 5, lens: [2, 3], walls: 1, min: 7, max: 12, extra: 2, cap: 15000, work: 20000 },
-  { w: 6, h: 5, lens: [3, 3], walls: 3, min: 10, max: 18, extra: 3, cap: 10000, work: 15000 },
-  { w: 6, h: 6, lens: [2, 3, 4], walls: 5, min: 13, max: 24, extra: 4, cap: 12000, work: 20000 },
-  { w: 7, h: 6, lens: [3, 3, 4], walls: 7, min: 16, max: 30, extra: 6, cap: 10000, work: 15000 },
-  { w: 7, h: 7, lens: [3, 3, 4, 4], walls: 10, min: 20, max: 36, extra: 6, cap: 12000, work: 18000 },
-];
 
 export const worms: PuzzleDef = {
   id: 'worms',
@@ -25,6 +18,7 @@ export const worms: PuzzleDef = {
     return L('Worms', 'Vers');
   },
   category: 'moves',
+  genVersion: 2,
   offByDefault: true,
   get rules() {
     return L('Wriggle each worm onto the squares of its colour.', 'Faites ramper chaque ver sur les cases de sa couleur.');
