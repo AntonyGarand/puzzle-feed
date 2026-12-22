@@ -257,8 +257,8 @@ export function renderSettings(el: HTMLElement, defs: PuzzleDef[]) {
             'div',
             { class: 'muted small' },
             L(
-              'Shares play stats (game, level, time, result) and page visits to help tune the puzzles. Your name never leaves this device.',
-              'Partage des statistiques de jeu (jeu, niveau, temps, résultat) et les pages visitées pour ajuster les casse-têtes. Votre nom ne quitte jamais cet appareil.',
+              'Shares play stats (game, level, time, result), page visits and errors to help tune and fix the puzzles. Your name never leaves this device.',
+              'Partage des statistiques de jeu (jeu, niveau, temps, résultat), les pages visitées et les erreurs pour ajuster et corriger les casse-têtes. Votre nom ne quitte jamais cet appareil.',
             ),
           ),
         ),
