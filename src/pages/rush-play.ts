@@ -1,6 +1,6 @@
 import { telemetry } from '../core/analytics';
-import { L, P } from '../core/i18n';
-import { raceLevel, rushKey, rushLevel, rushPick, SKIP_PENALTY_MS, type RushMinutes, type RushMode } from '../core/rush';
+import { L } from '../core/i18n';
+import { raceLevel, rushKey, rushLevel, rushPick, rushPoints, SKIP_PENALTY_MS, type RushMinutes, type RushMode } from '../core/rush';
 import { prefs, recordRush } from '../core/store';
 import { LEVEL_IDS, LEVEL_NAMES, type Difficulty, type PuzzleDef } from '../core/types';
 import { Card, isUndoKey } from '../app/card/card';
@@ -9,7 +9,7 @@ import { navigate } from '../app/nav';
 import { confetti } from '../ui/confetti';
 import { btn, fmtTime, h } from '../ui/dom';
 import { sheetOpen } from '../ui/sheet';
-import { rushModeName } from './rush';
+import { rushModeName, rushUnit } from './rush';
 
 /** Games enabled in the feed, or every game when fewer than this many are on. */
 const MIN_POOL = 8;
@@ -33,6 +33,8 @@ interface Run {
   /** `performance.now()` of the last clock tick. */
   last: number;
   solved: number;
+  /** Points (Classic) or puzzles solved (Race). */
+  score: number;
   played: Played[];
   recent: string[];
   /** Between two puzzles (the clock is paused). */
@@ -74,6 +76,7 @@ export class RushView {
       left: minutes * 60_000,
       last: performance.now(),
       solved: 0,
+      score: 0,
       played: [],
       recent: [],
       between: false,
@@ -88,7 +91,12 @@ export class RushView {
           'div',
           { class: 'rush-hud' },
           this.clockEl,
-          h('span', { class: 'rush-score-box' }, this.scoreEl, h('span', { class: 'small muted' }, L('solved', 'réussis'))),
+          h(
+            'span',
+            { class: 'rush-score-box' },
+            this.scoreEl,
+            h('span', { class: 'small muted' }, mode === 'classic' ? L('points', 'points') : L('solved', 'réussis')),
+          ),
         ),
         this.skipBtn,
       ),
@@ -143,7 +151,7 @@ export class RushView {
     // Round up, so the clock shows 0:00 only when the run is over.
     this.clockEl.textContent = fmtTime(Math.ceil(Math.max(0, run.left) / 1000) * 1000);
     this.clockEl.classList.toggle('urgent', run.left <= URGENT_MS && !run.over);
-    this.scoreEl.textContent = String(run.solved);
+    this.scoreEl.textContent = String(run.score);
   }
 
   /** Deal the next puzzle. */
@@ -154,7 +162,7 @@ export class RushView {
     run.last = performance.now();
     const on = this.defs.filter((d) => prefs(d.id).weight > 0);
     const pool = on.length >= MIN_POOL ? on : this.defs;
-    const pick = rushPick(pool, run.recent, (d) => rushLevel(run.mode, run.solved, prefs(d.id).level), Math.random);
+    const pick = rushPick(pool, run.minutes, run.recent, (d) => rushLevel(run, prefs(d.id).level, d.par), Math.random);
     if (!pick) return this.end();
     run.recent = [...run.recent, pick.def.id].slice(-6);
     this.card?.setActive(false);
@@ -177,6 +185,7 @@ export class RushView {
     run.played.push({ def: card.def, level, o });
     if (o === 'solved') {
       run.solved++;
+      run.score += rushPoints(run.mode, level);
       if (run.mode === 'race' && raceLevel(run.solved) > raceLevel(run.solved - 1))
         this.note(`${L('Level up', 'Niveau supérieur')} ↑ ${LEVEL_NAMES[raceLevel(run.solved)]}`);
     }
@@ -218,11 +227,12 @@ export class RushView {
     this.card?.setActive(false);
     this.card?.destroy();
     this.card = null;
-    const rec = recordRush(rushKey(run.mode, run.minutes), run.solved);
+    const rec = recordRush(rushKey(run.mode, run.minutes), run.score);
     telemetry.track('rush.end', {
       'rush.mode': run.mode,
       'rush.minutes': run.minutes,
-      'rush.score': run.solved,
+      'rush.score': run.score,
+      'rush.solved': run.solved,
       'rush.played': run.played.length,
       'rush.best': rec.best,
       'rush.top_level': LEVEL_IDS[run.played.reduce<Difficulty>((a, p) => (p.level > a ? p.level : a), 1)],
@@ -245,9 +255,9 @@ export class RushView {
       h(
         'p',
         { class: 'rush-end-score' },
-        h('strong', null, run.solved),
+        h('strong', null, run.score),
         // The number is the big one above: keep only the words.
-        P(run.solved, ['puzzle solved', 'puzzles solved'], ['partie réussie', 'parties réussies']).replace(/^\S+ /, ''),
+        rushUnit(run.mode, run.score).replace(/^\S+ /, ''),
       ),
       h(
         'p',
@@ -260,6 +270,7 @@ export class RushView {
             ? L(`Best: ${rec.prev}`, `Record : ${rec.prev}`)
             : '',
       ),
+      run.mode === 'classic' && run.solved ? h('p', { class: 'muted small' }, rushUnit('race', run.solved)) : null,
       run.played.length
         ? h(
             'ol',
