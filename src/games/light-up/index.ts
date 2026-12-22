@@ -21,7 +21,7 @@ export const lightUp: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 1: 2, 2: 2, 3: 2, 4: 2 },
   get rules() {
     return L('Light every cell. Bulbs never see each other.', 'Éclairez tout. Les ampoules ne se voient jamais.');
   },

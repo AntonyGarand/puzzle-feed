@@ -14,7 +14,7 @@ export const loop: PuzzleDef = {
     return L('Loop', 'Boucle');
   },
   category: 'paths',
-  genVersion: 2,
+  genVersion: { 3: 2, 4: 2, 5: 2 },
   undo: true,
   get rules() {
     return L('Draw one loop. Numbers count the sides it uses.', 'Tracez une boucle. Les nombres comptent ses côtés utilisés.');

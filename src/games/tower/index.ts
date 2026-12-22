@@ -16,7 +16,7 @@ export const tower: PuzzleDef = {
     return L('Climb to the top word, changing one letter per floor.', 'Grimpez jusqu’au mot du sommet, une lettre par étage.');
   },
   localized: true,
-  genVersion: 2,
+  genVersion: { 2: 2, 3: 2, 4: 2, 5: 2 },
   help: () => ({
     goal: L(
       'Climb from the word at the bottom to the word at the top, one floor at a time.',

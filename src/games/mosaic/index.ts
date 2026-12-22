@@ -11,7 +11,7 @@ export const mosaic: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 1: 2, 2: 2, 3: 2, 4: 2 },
   get rules() {
     return L('Each number counts filled cells in its 3×3 square.', 'Chaque nombre compte les cases pleines de son carré 3×3.');
   },

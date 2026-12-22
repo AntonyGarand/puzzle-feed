@@ -12,7 +12,7 @@ export const dominoes: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 3: 2, 4: 2 },
   get rules() {
     return L('Split the grid into dominoes, each pair exactly once.', 'Découpez la grille en dominos, chaque paire une seule fois.');
   },

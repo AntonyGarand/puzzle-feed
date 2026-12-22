@@ -116,6 +116,22 @@ describe('scrolling away', () => {
     expect(prefs('tiny').level).toBe(3);
   });
 
+  it('does not count, and deals a new puzzle, when that one was finished on another card', () => {
+    const feed = open();
+    press(feed, '+');
+    seconds(20);
+    leave(feed);
+    // Resumed and solved from the Games tab.
+    press(open({ lab: true, resume: getSave('tiny') }), 'win');
+    expect(stats('tiny').quits).toEqual([]);
+    leave(feed);
+    feed.left();
+    expect(stats('tiny').quits).toEqual([]);
+    const { puzzleSeed } = feed;
+    feed.setActive(true);
+    expect(feed.puzzleSeed).not.toBe(puzzleSeed);
+  });
+
   it('does not count when the app closes, nor outside the feed', () => {
     const feed = open();
     const lab = open({ lab: true, level: 3 });
@@ -173,5 +189,33 @@ describe('a save from another generator version', () => {
     const { gen: _, ...old } = save;
     expect(open({ lab: true, resume: old }, game()).interacted).toBe(true);
     expect(open({ lab: true, resume: old }, game(2)).interacted).toBe(false);
+  });
+});
+
+describe('the save slot', () => {
+  it('is left alone by a card with nothing new when another one used it since', () => {
+    const old = open();
+    press(old, '+');
+    seconds(1);
+    old.persist();
+    const mine = getSave('tiny')!;
+    press(open({ lab: true, resume: mine }), 'win'); // finished elsewhere: the save is gone
+    seconds(1);
+    old.persist();
+    expect(getSave('tiny')).toBeUndefined();
+  });
+});
+
+describe('auto-advance', () => {
+  it('stops when the player scrolls on by themselves', () => {
+    const next = vi.fn<() => void>();
+    const card = new Card(game(), next);
+    cards.push(card);
+    document.body.append(card.el);
+    card.setActive(true);
+    press(card, 'win');
+    leave(card);
+    seconds(10);
+    expect(next).not.toHaveBeenCalled();
   });
 });

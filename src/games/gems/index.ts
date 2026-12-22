@@ -63,7 +63,7 @@ export const gems: PuzzleDef = {
     return L('Gems', 'Gemmes');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 3: 2, 4: 2, 5: 2 },
   get rules() {
     return L('Slide on ice in 8 directions. Grab gems, dodge mines.', 'Glissez en 8 directions : gemmes oui, mines non.');
   },

@@ -187,7 +187,7 @@ export const copyPaste: PuzzleDef = {
   },
   category: 'moves',
   offByDefault: true,
-  genVersion: 2,
+  genVersion: { 3: 2, 4: 2 },
   get rules() {
     return L('Copy blocks and paste them to match the target.', 'Copiez des blocs et collez-les pour imiter la cible.');
   },

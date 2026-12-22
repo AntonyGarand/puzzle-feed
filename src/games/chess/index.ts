@@ -31,7 +31,7 @@ export const chess: PuzzleDef = {
     return L('Chess', 'Échecs');
   },
   category: 'cards',
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('White to move. Find the only mating line.', 'Aux blancs de jouer. Trouvez l’unique suite qui mate.');
   },

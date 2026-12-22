@@ -94,7 +94,7 @@ export const merge: PuzzleDef = {
     return L('Merge', 'Fusion');
   },
   category: 'numbers',
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('Merge equal tiles. Reach the goal, then keep going.', 'Fusionnez les tuiles égales. Atteignez l’objectif, et plus.');
   },

@@ -34,7 +34,7 @@ export const tetrominoes: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 2: 2, 3: 2, 4: 2, 5: 2 },
   offByDefault: true,
   get rules() {
     return L('Cut into tetrominoes; same shapes never share a side.', 'Découpez en tétrominos; formes pareilles jamais côte à côte.');

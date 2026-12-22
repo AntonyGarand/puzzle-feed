@@ -11,7 +11,7 @@ export const pegs: PuzzleDef = {
     return L('Pegs', 'Billes');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 5: 2 },
   get rules() {
     return L('Jump pegs over each other until only one is left.', 'Sautez les billes par-dessus les autres : gardez-en une.');
   },

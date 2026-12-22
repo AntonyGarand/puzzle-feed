@@ -15,7 +15,7 @@ export const unblock: PuzzleDef = {
     return L('Unblock', 'Débloquer');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('Slide blocks along their lanes to free the key block.', 'Glissez les blocs dans leur axe pour libérer le bloc clé.');
   },

@@ -120,6 +120,13 @@ describe('saves from an older generator', () => {
     expect(resumable(v1, undefined)).toBeUndefined();
   });
 
+  it('still resume at the levels whose boards did not change', () => {
+    const some = { genVersion: { 4: 2 } };
+    expect(resumable(some, save(1, { level: 1 }))).toBeDefined();
+    expect(resumable(some, save(1, { level: 4 }))).toBeUndefined();
+    expect(resumable(some, save(1, { level: 4, gen: 2 }))).toBeDefined();
+  });
+
   it('cannot be resumed with another word list either', () => {
     const words = { localized: true };
     expect(resumable(words, save(1, { locale: 'fr' }))).toBeUndefined();

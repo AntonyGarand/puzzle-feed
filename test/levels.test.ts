@@ -291,4 +291,18 @@ describe('profiles from before', () => {
     registerGames(GAMES); // a, b and c now on by default
     expect(['a', 'b', 'c', 'd', 'e'].map((id) => prefs(id).weight)).toEqual([2, 2, 3, 0, 1]);
   });
+
+  it('keep an opt-in game off when the player tried it in the feed and switched it off again', () => {
+    registerGames(GAMES.map((g) => ({ ...g, offByDefault: g.id === 'a' })));
+    old({ a: t(1, 0) }, { offApplied: ['a'], stats: { a: played(1) } });
+    registerGames(GAMES);
+    expect(prefs('a').weight).toBe(0);
+  });
+
+  it('keep a game on when it becomes opt-in after the player picked its level', () => {
+    registerGames(GAMES);
+    old({ a: t(3, 2, true), b: t(1) });
+    registerGames(GAMES.map((g) => ({ ...g, offByDefault: 'ab'.includes(g.id) })));
+    expect(['a', 'b'].map((id) => prefs(id).weight)).toEqual([2, 0]);
+  });
 });

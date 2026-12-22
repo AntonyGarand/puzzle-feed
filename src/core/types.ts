@@ -133,10 +133,11 @@ export interface PuzzleDef {
   /** Content depends on the locale (word games): saves from another locale aren't resumed. */
   localized?: boolean;
   /**
-   * Generator version (default 1). Bump it when the same seed deals a different board than before:
-   * unfinished games saved by an older version are dropped instead of resuming on the wrong board.
+   * Generator version (default 1), for every level or only for the levels listed. Bump it when the same
+   * seed deals a different board than before: unfinished games saved by an older version are dropped
+   * instead of resuming on the wrong board, so leave out the levels whose boards stay the same.
    */
-  genVersion?: number;
+  genVersion?: number | Partial<Record<Difficulty, number>>;
   /**
    * First day (YYYY-MM-DD) this game may appear in daily lists. Set it a few days after a new game's release:
    * until then, players who haven't updated yet get the same lists as those who have.
@@ -159,3 +160,8 @@ export interface PuzzleDef {
 
 /** Pick per-difficulty value from a 5-tuple. */
 export const byLevel = <T>(d: Difficulty, values: readonly [T, T, T, T, T]): T => values[d - 1];
+
+/** Version of the generator that deals `d` in this game. */
+export function genAt({ genVersion: v }: Pick<PuzzleDef, 'genVersion'>, d: Difficulty): number {
+  return (typeof v === 'object' ? v[d] : v) ?? 1;
+}

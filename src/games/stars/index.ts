@@ -13,7 +13,7 @@ export const stars: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('One star per row, column and region. Stars never touch.', 'Une étoile par rangée, colonne et région. Jamais collées.');
   },

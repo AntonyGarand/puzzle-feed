@@ -13,7 +13,7 @@ export const rings: PuzzleDef = {
     return L('Rings', 'Anneaux');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 1: 2 },
   offByDefault: true,
   undo: true,
   get rules() {

@@ -3,12 +3,12 @@
 // earned on them), daily lists and unfinished games only store a seed, so a generator that deals another
 // board for the same seed changes all of those. This test makes sure that never happens by accident.
 //
-// When it fails and the change is meant: bump the game's `genVersion` (its boards changed; a new label on an
+// When it fails and the change is meant: bump the game's `genVersion` for the levels that changed ( a new label on an
 // unchanged board doesn't need it), then run `npm run golden` and commit test/golden/boards.txt.
 import { describe, expect, it } from 'vitest';
 import { packSeed } from '../src/core/packs';
 import { Rng } from '../src/core/rng';
-import { LEVELS, type Difficulty, type PuzzleDef } from '../src/core/types';
+import { genAt, LEVELS, type Difficulty, type PuzzleDef } from '../src/core/types';
 import { PUZZLES } from '../src/games';
 import { mountGame } from './support/mount';
 
@@ -47,7 +47,7 @@ function fingerprint(def: PuzzleDef, level: Difficulty): string {
 describe('golden boards', () => {
   it('are the ones players already have (see the top of this file)', async () => {
     const lines = PUZZLES.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map(
-      (d) => `${d.id} v${d.genVersion ?? 1}: ${LEVELS.map((l) => fingerprint(d, l)).join(' ')}`,
+      (d) => `${d.id}: ${LEVELS.map((l) => `${fingerprint(d, l)}${genAt(d, l) > 1 ? `@${genAt(d, l)}` : ''}`).join(' ')}`,
     );
     await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('golden/boards.txt');
   }, 60_000);

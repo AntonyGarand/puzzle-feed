@@ -34,7 +34,7 @@ export const week: PuzzleDef = {
   },
   category: 'logic',
   offByDefault: true,
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('Reach the target: 1 pt per hour, +1 per same-colour edge', 'Visez la cible : 1 pt par heure, +1 par côté même couleur');
   },

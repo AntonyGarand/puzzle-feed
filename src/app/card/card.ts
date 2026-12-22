@@ -1,10 +1,10 @@
 import { telemetry } from '../../core/analytics';
 import { L, wordLocale } from '../../core/i18n';
 import { Rng } from '../../core/rng';
-import { clearSave, dailySaveKey, packSaveKey, putSave, resumable, type Slot } from '../../core/saves';
+import { clearSave, dailySaveKey, getSave, packSaveKey, putSave, resumable, type Slot } from '../../core/saves';
 import { encodeCode } from '../../core/share';
-import { addPlayTime, getProfile, prefs, setLevel, stats, type RecordOutcome } from '../../core/store';
-import { LEVEL_NAMES, type Difficulty, type Hint, type PuzzleDef, type PuzzleInstance } from '../../core/types';
+import { addPlayTime, getProfile, hasEnded, prefs, setLevel, stats, type RecordOutcome } from '../../core/store';
+import { genAt, LEVEL_NAMES, type Difficulty, type Hint, type PuzzleDef, type PuzzleInstance } from '../../core/types';
 import { xpLevel } from '../../core/xp';
 import { btn, h, undoBtn } from '../../ui/dom';
 import { CellNames } from '../../ui/cell-names';
@@ -82,6 +82,8 @@ export class Card {
   /** The finished solve, for the share picture. */
   private solve: { ms: number; stars?: number | undefined } | null = null;
   private saveTimer = 0;
+  /** What this card last wrote to (or resumed from) its save slot: the moves, and when. */
+  private saved: { moves: string; at: number } | null = null;
   private advanceTimer = 0;
   private launch: Launch | null;
   /** While unloaded: the state to deal the board again from, or a finished card's content as it was. */
@@ -273,6 +275,7 @@ export class Card {
     this.resumedAt = resume?.elapsed ?? 0;
     this.mistakes = resume?.mistakes ?? 0;
     this.hints = resume?.hints ?? 0;
+    this.saved = resume ? { moves: JSON.stringify([resume.state, this.mistakes, this.hints]), at: resume.at } : null;
     this.hint.close();
     this.clock.reset(resume?.elapsed ?? 0, this.active);
     if (this.active) this.play.start();
@@ -463,6 +466,12 @@ export class Card {
     clearTimeout(this.saveTimer);
     if (!this.mounted || this.done || !this.interacted || this.opts.rush) return;
     const state = this.snapshot();
+    const at = Date.now();
+    // Nothing new here, and the slot changed hands since (another card or tab played on, or finished it): leave it.
+    const moves = JSON.stringify([state, this.mistakes, this.hints]);
+    if (this.saved?.moves === moves && getSave(this.saveId, this.slot)?.at !== this.saved.at) return;
+    this.saved = { moves, at };
+    const gen = genAt(this.def, this.level);
     putSave(
       this.saveId,
       {
@@ -472,9 +481,9 @@ export class Card {
         mistakes: this.mistakes,
         ...(this.hints ? { hints: this.hints } : {}),
         state,
-        at: Date.now(),
+        at,
         locale: wordLocale(),
-        ...(this.def.genVersion ? { gen: this.def.genVersion } : {}),
+        ...(gen > 1 ? { gen } : {}),
         ...(this.reached ? { reached: true as const } : {}),
       },
       this.slot,
@@ -493,6 +502,8 @@ export class Card {
 
   setActive(on: boolean) {
     if (on === this.active) return;
+    // This very puzzle was finished on another card (resumed from the Games tab, say): deal a new one.
+    if (on && this.dealt && !this.done && !this.reached && this.slot === 'own' && hasEnded(this.def.id, this.seed)) this.mount(null);
     this.active = on;
     this.load();
     if (on && !this.done) {
@@ -563,6 +574,7 @@ export class Card {
 
   /** The feed scrolled away from this card. A puzzle that was started, or looked at for a while, was left. */
   left() {
+    clearTimeout(this.advanceTimer); // the player moved on by themselves
     this.seen();
     if (!this.mounted || this.done || this.reached || this.pristine) return;
     recordLeft(this.run, Math.round(this.time()), this.leftGen !== this.gen);

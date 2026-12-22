@@ -13,7 +13,7 @@ export const bridges: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 3: 2, 4: 2, 5: 2 },
   get rules() {
     return L('Link islands with up to 2 straight bridges; join them all.', 'Reliez toutes les îles avec 1 ou 2 ponts droits.');
   },

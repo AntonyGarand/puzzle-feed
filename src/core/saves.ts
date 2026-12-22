@@ -1,6 +1,6 @@
 import { wordLocale } from './i18n';
 import { getProfile } from './store';
-import type { Difficulty, PuzzleDef } from './types';
+import { genAt, type Difficulty, type PuzzleDef } from './types';
 
 /** One in-progress puzzle per puzzle type, so it can be resumed from Labs. */
 export interface Save {
@@ -80,7 +80,7 @@ export function clearSave(id: string, seed?: number, slot: Slot = 'own') {
 type SavedDef = Pick<PuzzleDef, 'localized' | 'genVersion'>;
 
 /** The board of `s` was made by the game's current generator: with any other, the same seed deals another board. */
-const sameBoard = (def: SavedDef, s: Save) => (s.gen ?? 1) === (def.genVersion ?? 1);
+const sameBoard = (def: SavedDef, s: Save) => (s.gen ?? 1) === genAt(def, s.level);
 
 /**
  * `s` if it can be resumed, else undefined: its moves only make sense on the board they were made on, so the

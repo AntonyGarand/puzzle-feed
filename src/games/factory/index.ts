@@ -15,7 +15,7 @@ export const factory: PuzzleDef = {
     return L('Factory', 'Usine');
   },
   category: 'numbers',
-  genVersion: 2,
+  genVersion: { 1: 2 },
   undo: true,
   get rules() {
     return L('Place tiles so every output gets its number.', 'Posez les tuiles pour que chaque sortie ait son nombre.');

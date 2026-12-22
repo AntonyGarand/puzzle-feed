@@ -14,7 +14,7 @@ export const tether: PuzzleDef = {
     return L('Tether', 'Attache');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 1: 2 },
   offByDefault: true,
   get rules() {
     return L('Bring A and B to their goals. The tape can’t cross.', 'Menez A et B à leurs cibles. Le ruban ne se croise pas.');

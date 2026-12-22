@@ -107,6 +107,8 @@ export interface TypeStats {
   left?: number[];
   /** Puzzles left after a real try (latest 5). Finishing one removes it: the result counts instead. */
   quits?: Quit[];
+  /** Seeds of the puzzles finished last (latest 20): leaving another copy of one isn't a miss. */
+  ended?: number[];
 }
 
 export interface Profile {
@@ -218,7 +220,9 @@ function convertPrefs(p: Profile) {
   for (const [id, t] of Object.entries(p.types)) {
     if (t.manual || (t.level !== 1 && t.level !== p.startLevel) || hasOwnResults(p.stats[id])) t.own = true;
     // Off because the game is off by default isn't a choice; anything against the default is.
-    if (t.weight !== (p.offApplied?.includes(id) ? 0 : 2)) t.picked = true;
+    // An opt-in game with feed results was switched on once, so finding it off means it was switched off again.
+    const off = p.offApplied?.includes(id);
+    if (t.weight !== (off ? 0 : 2) || (off && p.stats[id]?.recent.some(inFeed))) t.picked = true;
   }
   p.typesV = 2;
 }
@@ -274,14 +278,15 @@ export function registerGames(defs: GameInfo[]) {
 
 /**
  * Note which games are off by default. A game that becomes opt-in later stays on for a player who already
- * plays it; one that stops being opt-in comes on for everyone who never touched its switch.
+ * plays it or picked its level; one that stops being opt-in comes on for everyone who never touched its switch.
  */
 function applyDefaults(): boolean {
   if (!registry.size) return false;
   const off = [...registry.values()].filter((d) => d.offByDefault).map((d) => d.id);
   const before = new Set(profile.offApplied);
   for (const id of off)
-    if (!before.has(id) && !profile.types[id]?.picked && plays(profile.stats[id])) Object.assign(entry(id), { weight: 2, picked: true });
+    if (!before.has(id) && !profile.types[id]?.picked && (profile.types[id]?.manual || plays(profile.stats[id])))
+      Object.assign(entry(id), { weight: 2, picked: true });
   if (off.length === before.size && off.every((id) => before.has(id))) return false;
   profile.offApplied = off;
   return true;
@@ -504,6 +509,9 @@ export function recordLeave(id: string) {
   save();
 }
 
+/** This puzzle was finished lately, on this card or on another one (resumed from the Games tab, say). */
+export const hasEnded = (id: string, seed: number) => !!stats(id).ended?.includes(seed);
+
 /** Least and most time on a started puzzle before leaving it says "too hard" (in between, a quarter of par). */
 const QUIT_MIN_MS = 15_000;
 const QUIT_MAX_MS = 60_000;
@@ -516,7 +524,12 @@ const QUIT_MAX_MS = 60_000;
 export function recordQuit(id: string, run: { d: Difficulty; seed: number; ms: number; parMs: number }) {
   const s = stats(id);
   const quits = s.quits ?? [];
-  if (run.ms < Math.min(QUIT_MAX_MS, Math.max(QUIT_MIN_MS, run.parMs / 4)) || quits.some((q) => q.seed === run.seed)) return;
+  if (
+    run.ms < Math.min(QUIT_MAX_MS, Math.max(QUIT_MIN_MS, run.parMs / 4)) ||
+    quits.some((q) => q.seed === run.seed) ||
+    hasEnded(id, run.seed)
+  )
+    return;
   const at = Date.now();
   const p = ownLevel(id, at, run.d);
   s.quits = [...quits, { d: run.d, seed: run.seed, at }].slice(-5);
@@ -572,7 +585,10 @@ export function record(id: string, r: Omit<Result, 'at'>, parMs: number, seed?: 
   const out: RecordOutcome = {};
   // A first result settles where the game stands: at the level the feed dealt it.
   const p = forLevel(r) ? ownLevel(id, res.at, r.lb ? undefined : r.d) : null;
-  if (p && seed != null && s.quits) s.quits = s.quits.filter((q) => q.seed !== seed);
+  if (p && seed != null) {
+    if (s.quits) s.quits = s.quits.filter((q) => q.seed !== seed);
+    s.ended = [...(s.ended ?? []), seed].slice(-20);
+  }
 
   if (inFeed(r)) {
     const run = solveRun();
@@ -705,7 +721,9 @@ export function recordRush(key: string, score: number): { best: boolean; prev: n
 export const rushRecord = (key: string): RushRecord | undefined => profile.rush?.[key];
 
 /** A result played in the feed: not a daily, pack, shared or Games-tab puzzle, nor an untouched skip. */
-const inFeed = (r: Omit<Result, 'at'>) => forLevel(r) && !r.lb;
+function inFeed(r: Omit<Result, 'at'>) {
+  return forLevel(r) && !r.lb;
+}
 
 /**
  * The feed solve streak (see `Profile.run`). Profiles from before it get one rebuilt from every game's recent

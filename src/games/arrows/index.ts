@@ -16,7 +16,7 @@ export const arrowsPuzzle: PuzzleDef = {
     return L('Arrows', 'Flèches');
   },
   category: 'moves',
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('Tap the arrows in the right order to clear them.', 'Touchez les flèches dans le bon ordre pour les sortir.');
   },

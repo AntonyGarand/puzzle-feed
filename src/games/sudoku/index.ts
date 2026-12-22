@@ -13,7 +13,7 @@ export const sudoku: PuzzleDef = {
   },
   category: 'logic',
   undo: true,
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get rules() {
     return L('Each number once per row, column and box.', 'Chaque chiffre une fois par rangée, colonne et bloc.');
   },

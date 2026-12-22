@@ -51,7 +51,7 @@ export const gradient: PuzzleDef = {
     ],
   }),
   undo: true,
-  genVersion: 2,
+  genVersion: { 2: 2, 3: 2, 4: 2, 5: 2 },
   par: (d) => byLevel(d, [30, 60, 100, 150, 240]),
   create(ctx) {
     const { root, rng, difficulty: d } = ctx;

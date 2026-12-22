@@ -6,7 +6,7 @@ import { generate } from '../../kits/push/gen';
 export const pushWall: PuzzleDef = {
   id: 'push-wall',
   offByDefault: true,
-  genVersion: 2,
+  genVersion: { 4: 2, 5: 2 },
   get name() {
     return L('Wall Rush', 'Mur en marche');
   },
