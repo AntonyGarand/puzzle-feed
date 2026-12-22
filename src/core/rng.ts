@@ -1,3 +1,18 @@
+/**
+ * A 32-bit seed from a string: FNV-1a with a preset `salt`, then a final mix so similar strings land far
+ * apart. Pack seeds and daily lists depend on it: changing it changes every one of them.
+ */
+export function hashSeed(salt: number, str: string): number {
+  let x = 0x811c9dc5 ^ salt;
+  for (let i = 0; i < str.length; i++) x = Math.imul(x ^ str.charCodeAt(i), 0x01000193);
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return x >>> 0;
+}
+
 /** Seeded PRNG (mulberry32) with helpers. */
 export class Rng {
   private s: number;

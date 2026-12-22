@@ -1,4 +1,5 @@
-import { completedLevels, dailyDate, dailyStats, getDaily, isComplete, shiftDate } from '../core/daily';
+import { completedLevels, dailyDate, dailyStats, getDaily, isComplete } from '../core/daily';
+import { shiftDate } from '../core/days';
 import { L, localeTag, P } from '../core/i18n';
 import { dailySaveKey, getSave } from '../core/saves';
 import { getProfile } from '../core/store';
@@ -151,8 +152,8 @@ export function renderDaily(el: HTMLElement, defs: PuzzleDef[], level?: Difficul
         h('strong', null, fmtDate(date)),
         '. ',
         L(
-          `${list.length} puzzles per difficulty, the same for everyone. New ones every day at midnight: pick a level and solve its list.`,
-          `${list.length} parties par difficulté, les mêmes pour tout le monde. Des nouvelles chaque jour à minuit : choisissez un niveau et résolvez sa liste.`,
+          `${list.length} puzzles per difficulty, the same for everyone. New ones every day at 4 am: pick a level and solve its list.`,
+          `${list.length} parties par difficulté, les mêmes pour tout le monde. Des nouvelles chaque jour à 4 h : choisissez un niveau et résolvez sa liste.`,
         ),
       ),
       h(
@@ -174,8 +175,8 @@ export function renderDaily(el: HTMLElement, defs: PuzzleDef[], level?: Difficul
         'p',
         { class: 'muted small' },
         L(
-          `A day counts toward your streak when you finish at least one list. ${nDays} so far.`,
-          `Une journée compte dans votre série quand vous terminez au moins une liste. ${nDays} jusqu’ici.`,
+          `A day counts toward your streak when you finish at least one list, and one missed day a week is forgiven. ${nDays} so far.`,
+          `Une journée compte dans votre série quand vous terminez au moins une liste, et une journée manquée par semaine est pardonnée. ${nDays} jusqu’ici.`,
         ),
       ),
     ),

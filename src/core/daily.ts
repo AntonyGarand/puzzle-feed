@@ -1,12 +1,13 @@
-import { Rng } from './rng';
+import { dayKey, longestStreak, streakAt } from './days';
+import { hashSeed } from './rng';
 import { dailyList, getProfile, type DailyEntry } from './store';
 import { LEVELS, type Difficulty, type PuzzleDef } from './types';
 
 /**
- * Daily challenges: every calendar day has one list of puzzles per difficulty. Lists come from a fixed
- * seed (`DAILY_SEED`) mixed with the date and level, so everyone gets the same puzzles on the same day.
- * The first time a player opens a list it's stored in their profile, so it stays the same all day even
- * if a new version adds games.
+ * Daily challenges: every day (from 4 am, like the day streak) has one list of puzzles per difficulty. Lists
+ * come from a fixed seed (`DAILY_SEED`) mixed with the date, level and game, so everyone gets the same puzzles
+ * on the same day. The first time a player opens a list it's stored in their profile, so it stays the same
+ * all day even if a new version adds games.
  */
 
 /** Puzzles per daily list. */
@@ -14,50 +15,35 @@ export const DAILY_SIZE = 5;
 /** Preset seed of the daily challenges. Changing it changes every future (and unstored past) list. */
 const DAILY_SEED = 0x5eed_da11;
 
-/** Today's calendar date (local, YYYY-MM-DD). Daily lists change at local midnight. */
-export const dailyDate = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA');
+/** Most puzzles of one category in a list, so it mixes at least three. */
+const PER_CATEGORY = 2;
+/** Most opt-in games (off by default in the feed) in a list. */
+const MAX_OPT_IN = 1;
 
-/** `date` moved by `days` (YYYY-MM-DD, local calendar). */
-export function shiftDate(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d + days).toLocaleDateString('en-CA');
-}
+/** The date of the current lists (local, YYYY-MM-DD). They change at 4 am, together with the day streak. */
+export const dailyDate = dayKey;
 
-/** FNV-1a over the string, mixed with the preset seed. */
-function hash(str: string): number {
-  let x = 0x811c9dc5 ^ DAILY_SEED;
-  for (let i = 0; i < str.length; i++) x = Math.imul(x ^ str.charCodeAt(i), 0x01000193);
-  return x >>> 0;
-}
+type DailyDef = Pick<PuzzleDef, 'id' | 'category' | 'offByDefault' | 'dailyFrom'>;
 
 /**
- * The puzzles of `date`'s list at `level`: distinct games, spread over as many categories as possible,
- * each with its own seed. Pure: depends only on the date, the level and the set of game ids.
+ * The puzzles of `date`'s list at `level`: distinct games, each with its own seed. Every game gets its own
+ * rank for the day and the best ranks make the list, so categories show up in proportion to their size, and
+ * a new game only takes the slot it wins instead of reshuffling everything. Pure: depends only on the date,
+ * the level and the games.
  */
-export function generateDaily(date: string, level: Difficulty, defs: Pick<PuzzleDef, 'id' | 'category'>[]): { id: string; seed: number }[] {
-  const rng = new Rng(hash(`${date}:${level}`));
-  // Sort by id: display names are localised, and the list must not depend on the language.
-  const byCat = new Map<string, string[]>();
-  for (const d of defs.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
-    const list = byCat.get(d.category) ?? [];
-    list.push(d.id);
-    byCat.set(d.category, list);
-  }
-  const cats = rng.shuffle([...byCat.keys()].sort());
-  for (const c of cats) rng.shuffle(byCat.get(c)!);
-  const out: { id: string; seed: number }[] = [];
-  // Round-robin over the shuffled categories, so a list mixes kinds of puzzles.
-  for (let round = 0; out.length < DAILY_SIZE; round++) {
-    let added = false;
-    for (const c of cats) {
-      const id = byCat.get(c)![round];
-      if (id == null || out.length >= DAILY_SIZE) continue;
-      out.push({ id, seed: rng.int(0, 0xffffffff) >>> 0 });
-      added = true;
-    }
-    if (!added) break; // fewer games than DAILY_SIZE
-  }
-  return out;
+export function generateDaily(date: string, level: Difficulty, defs: DailyDef[]): { id: string; seed: number }[] {
+  const ranked = defs
+    .filter((d) => !d.dailyFrom || d.dailyFrom <= date)
+    .map((d) => ({ d, rank: hashSeed(DAILY_SEED, `${date}:${level}:${d.id}`) }))
+    .sort((a, b) => a.rank - b.rank || (a.d.id < b.d.id ? -1 : 1));
+  const out: DailyDef[] = [];
+  const fits = (d: DailyDef) =>
+    out.filter((o) => o.category === d.category).length < PER_CATEGORY &&
+    (!d.offByDefault || out.filter((o) => o.offByDefault).length < MAX_OPT_IN);
+  for (const { d } of ranked) if (out.length < DAILY_SIZE && fits(d)) out.push(d);
+  // Only a tiny set of games can leave slots empty: fill them whatever the limits.
+  for (const { d } of ranked) if (out.length < DAILY_SIZE && !out.includes(d)) out.push(d);
+  return out.map((d) => ({ id: d.id, seed: hashSeed(DAILY_SEED, `${date}:${level}:${d.id}:seed`) }));
 }
 
 /** `date`'s list at `level`, as stored in the profile (generated and stored on first use). */
@@ -71,17 +57,11 @@ export const isComplete = (list: DailyEntry[] | undefined): boolean => !!list?.l
 export const completedLevels = (date: string): Difficulty[] => LEVELS.filter((l) => isComplete(getProfile().daily[date]?.[l]));
 
 /**
- * Days in a row with at least one completed daily list, ending today (or yesterday, while today's
- * isn't done yet).
+ * Days with at least one completed list in the current streak, ending today (or yesterday, while today's
+ * isn't done yet). One missed day a week is forgiven (see `streakAt`).
  */
 export function dailyStreak(today = dailyDate()): number {
-  let d = completedLevels(today).length ? today : shiftDate(today, -1);
-  let n = 0;
-  while (completedLevels(d).length) {
-    n++;
-    d = shiftDate(d, -1);
-  }
-  return n;
+  return streakAt((d) => completedLevels(d).length > 0, today);
 }
 
 interface LevelDailyStats {
@@ -123,16 +103,9 @@ export function dailyStats(today = dailyDate()): DailyStats {
     }
     if (any) doneDays.push(date);
   }
-  doneDays.sort();
-  let bestStreak = 0;
-  let run = 0;
-  for (let i = 0; i < doneDays.length; i++) {
-    run = i && shiftDate(doneDays[i - 1], 1) === doneDays[i] ? run + 1 : 1;
-    bestStreak = Math.max(bestStreak, run);
-  }
   return {
     streak: dailyStreak(today),
-    bestStreak,
+    bestStreak: longestStreak(doneDays),
     days: doneDays.length,
     completed: LEVELS.reduce((a, l) => a + byLevel[l].completed, 0),
     solved: LEVELS.reduce((a, l) => a + byLevel[l].solved, 0),

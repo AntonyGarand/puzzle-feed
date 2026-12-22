@@ -4,7 +4,7 @@ import { Card } from '../src/app/card/card';
 import { _setLocaleForTests } from '../src/core/i18n';
 import { finishPack, nextInTier, PACK_SIZE, packProgress, packSeed, packStars, tierProgress, UNLOCK_AT } from '../src/core/packs';
 import { getSave, packSaveKey } from '../src/core/saves';
-import { prefs, record, resetProfile, stats } from '../src/core/store';
+import { prefs, record, resetProfile, setLevel, stats } from '../src/core/store';
 import type { Difficulty, PuzzleCtx, PuzzleDef } from '../src/core/types';
 import { PUZZLES } from '../src/games';
 import { renderPacks } from '../src/pages/packs';
@@ -22,6 +22,8 @@ describe('pack puzzles', () => {
       for (const l of [1, 2, 3, 4, 5] as Difficulty[]) for (let i = 0; i < PACK_SIZE; i++) seeds.add(packSeed(id, l, i));
     expect(seeds.size).toBe(2 * 5 * PACK_SIZE);
     for (const s of seeds) expect(s).toBe(s >>> 0);
+    // Everyone's stars belong to these exact puzzles.
+    expect([packSeed('sudoku', 1, 0), packSeed('mines', 5, 11)]).toEqual([2368926780, 2878435749]);
   });
 
   it('give one star for a solve, two under par, three under par with no mistakes or hints', () => {
@@ -51,6 +53,18 @@ describe('pack puzzles', () => {
     for (let i = UNLOCK_AT; i < PACK_SIZE; i++) solve('mines', 1, i);
     expect(tierProgress('mines', 1).state).toBe('perfect');
     expect(packProgress('mines')).toMatchObject({ solved: PACK_SIZE, stars: 3 * PACK_SIZE, total: 5 * PACK_SIZE });
+  });
+
+  it('are open up to the level the player has reached in that game', () => {
+    setLevel('mines', 3);
+    setLevel('mines', 'auto');
+    expect([1, 2, 3, 4, 5].map((l) => tierProgress('mines', l as Difficulty).state)).toEqual(['open', 'open', 'open', 'locked', 'locked']);
+    expect(tierProgress('sudoku', 2).state).toBe('locked');
+    // A tier the player got into stays open when their level drops.
+    solve('mines', 3, 0);
+    setLevel('mines', 1);
+    expect(tierProgress('mines', 2).state).toBe('locked');
+    expect(tierProgress('mines', 3).state).toBe('open');
   });
 
   it('go to the next unsolved puzzle, wrapping around and skipping the current one', () => {

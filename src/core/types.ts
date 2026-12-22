@@ -137,6 +137,11 @@ export interface PuzzleDef {
    * unfinished games saved by an older version are dropped instead of resuming on the wrong board.
    */
   genVersion?: number;
+  /**
+   * First day (YYYY-MM-DD) this game may appear in daily lists. Set it a few days after a new game's release:
+   * until then, players who haven't updated yet get the same lists as those who have.
+   */
+  dailyFrom?: string;
   /** Starts switched off in the mixed feed (the player can turn it on); still playable from its own page. */
   offByDefault?: boolean;
   /**

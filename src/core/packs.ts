@@ -1,9 +1,11 @@
-import { packEntries, recordPack, type PackEntry, type PackStars } from './store';
+import { hashSeed } from './rng';
+import { packEntries, prefs, recordPack, type PackEntry, type PackStars } from './store';
 import { LEVELS, type Difficulty } from './types';
 
 /**
  * Packs: every game has a fixed set of puzzles, one tier per difficulty (Easy … Master), the same for
- * everyone. Each solve earns up to three stars; enough solves in a tier unlock the next one.
+ * everyone. Each solve earns up to three stars. Tiers up to the player's level in that game are open, and
+ * enough solves in a tier open the next one.
  */
 
 /** Puzzles per tier. */
@@ -19,18 +21,8 @@ export interface PackRef {
   index: number;
 }
 
-/** Seed of puzzle `index` of `id`'s tier `level`: FNV-1a with the preset seed, then a final mix. */
-export function packSeed(id: string, level: Difficulty, index: number): number {
-  const str = `${id}:${level}:${index}`;
-  let x = 0x811c9dc5 ^ PACK_SEED;
-  for (let i = 0; i < str.length; i++) x = Math.imul(x ^ str.charCodeAt(i), 0x01000193);
-  x ^= x >>> 16;
-  x = Math.imul(x, 0x85ebca6b);
-  x ^= x >>> 13;
-  x = Math.imul(x, 0xc2b2ae35);
-  x ^= x >>> 16;
-  return x >>> 0;
-}
+/** Seed of puzzle `index` of `id`'s tier `level`. */
+export const packSeed = (id: string, level: Difficulty, index: number): number => hashSeed(PACK_SEED, `${id}:${level}:${index}`);
 
 /** ★ solved, ★★ within par, ★★★ within par with no mistakes and no hints. */
 export function packStars(r: { ms: number; parMs: number; m: number; hn: number }): PackStars {
@@ -57,7 +49,8 @@ export function tierProgress(id: string, level: Difficulty): TierProgress {
   const entries = Array.from({ length: PACK_SIZE }, (_, i) => stored[i] ?? undefined);
   const solved = solvedIn(entries);
   const stars = entries.reduce((a, e) => a + (e?.s ?? 0), 0);
-  const open = level === 1 || solvedIn(packEntries(id, (level - 1) as Difficulty)) >= UNLOCK_AT;
+  // A solve in the tier keeps it open if the player's level drops later.
+  const open = level <= prefs(id).level || solved > 0 || solvedIn(packEntries(id, (level - 1) as Difficulty)) >= UNLOCK_AT;
   const state: TierState = !open ? 'locked' : solved < PACK_SIZE ? 'open' : stars === 3 * PACK_SIZE ? 'perfect' : 'complete';
   return { level, state, solved, stars, entries };
 }
