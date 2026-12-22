@@ -132,6 +132,11 @@ export interface PuzzleDef {
   help?: () => Help;
   /** Content depends on the locale (word games): saves from another locale aren't resumed. */
   localized?: boolean;
+  /**
+   * Generator version (default 1). Bump it when the same seed deals a different board than before:
+   * unfinished games saved by an older version are dropped instead of resuming on the wrong board.
+   */
+  genVersion?: number;
   /** Starts switched off in the mixed feed (the player can turn it on); still playable from its own page. */
   offByDefault?: boolean;
   /**
