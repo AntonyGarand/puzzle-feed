@@ -56,11 +56,11 @@ Lint enforces the layers: `core` never imports `ui`, `app`, `games` or `kits`; `
 
 ## Games
 
-There are 83 games in seven categories (`src/core/categories.ts`). The 20 marked _(opt-in)_ start switched off in the mixed feed; turn them on in Settings, or play them from the Games tab.
+There are 83 games in seven categories (`src/core/categories.ts`). The 19 marked _(opt-in)_ start switched off in the mixed feed; turn them on in Settings, or play them from the Games tab.
 
 - **Logic:** Sudoku, Jigsaw Sudoku, Killer Sudoku, Cross Sums, Unequal, Skyscrapers, Math Cages, Eclipse, Stars, Tents, Tiles, Mines, Bridges, Nonogram, Mosaic, Light Up, Singles, Dominoes, Lights, Code Breaker, Galaxies, Fill, Sightlines, Haunted, Black Box, Logic Grid, Seats; _(opt-in)_ Busy Week, Hidden Rule, Minefield Mower, Queens, Shape Mines, Tetrominoes
 - **Paths & links:** Pipes, Connect, Beehive, Tracks, Trail, Loop, Pearls, Untangle, Maze; _(opt-in)_ Mow, Zigzag
-- **Numbers:** Target, Merge; _(opt-in)_ Guess, Factory
+- **Numbers:** Target, Merge, Factory; _(opt-in)_ Guess
 - **Words:** Anagram, Word Guess, Hunt, Tower; _(opt-in)_ Word Cover
 - **Moves:** Slide, Unblock, Push, Gems, Arrange, Arrows, Blocks, Flood, Pegs, Collapse, Swap, Tilt, Echo; _(opt-in)_ Copy Paste, Counted Push, Ice Push, Rings, Tether, Wall Rush, Worms, Wrap Push
 - **Cards & chess:** Solitaire, FreeCell, Spider, Pyramid, Chess (mate in 1 or 2); _(opt-in)_ Capture Chess, Ladders
