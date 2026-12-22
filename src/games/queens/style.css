@@ -17,3 +17,15 @@
 [data-puzzle='queens'] .cell.queen.given::after {
   color: var(--bg);
 }
+[data-puzzle='queens'] .cell.off {
+  background: var(--shade) var(--shade-hatch);
+  border-color: var(--shade);
+}
+[data-puzzle='queens'] .cell.x::after {
+  font-size: 0.6em;
+}
+[data-puzzle='queens'] .grid {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
