@@ -10,6 +10,7 @@ import { packSeed } from '../src/core/packs';
 import { Rng } from '../src/core/rng';
 import { genAt, LEVELS, type Difficulty, type PuzzleDef } from '../src/core/types';
 import { PUZZLES } from '../src/games';
+import { whenDict } from '../src/kits/word/lexicon';
 import { mountGame } from './support/mount';
 
 /** FNV-1a, as 8 hex digits. */
@@ -46,6 +47,8 @@ function fingerprint(def: PuzzleDef, level: Difficulty): string {
 
 describe('golden boards', () => {
   it('are the ones players already have (see the top of this file)', async () => {
+    // Word games show "loading words…" until the dictionary is in, and that text is part of the fingerprint.
+    await new Promise<void>((r) => whenDict(r));
     const lines = PUZZLES.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map(
       (d) => `${d.id}: ${LEVELS.map((l) => `${fingerprint(d, l)}${genAt(d, l) > 1 ? `@${genAt(d, l)}` : ''}`).join(' ')}`,
     );
