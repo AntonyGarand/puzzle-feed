@@ -140,7 +140,7 @@ Everything is in `localStorage`. Tabs open side by side pick up each other's cha
 
 ## Telemetry
 
-The live site sends anonymous events (`src/core/analytics.ts`), in batches: puzzles shown, finished and left (game, level, seed, times, mistakes, hints), help and hints opened, levels picked by hand, daily lists opened and completed, Rush scores, and uncaught errors (type and place in the code, never the message). They carry a random id per browser, never the player's name or anything they typed. Settings → _Anonymous stats_ turns it all off.
+The live site sends anonymous events (`src/core/analytics.ts`), in batches: puzzles shown, finished and left (game, level, seed, times, mistakes, hints), help and hints opened, levels picked by hand, daily lists opened and completed, Rush scores, and uncaught errors (type and place in the code, never the message). They carry a random id per browser, never the player's name or anything they typed. Page visits go to Google Analytics, ad features off (`index.html`). Settings → _Anonymous stats_ turns it all off.
 
 ## Adding a game
 
